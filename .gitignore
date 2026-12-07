@@ -175,3 +175,5 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+# Dataset uji (ImageNet-Test, RealSR, RealSet80) — besar, tidak masuk git
+testsets/

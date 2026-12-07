@@ -118,7 +118,7 @@ def _with_repo(img: modal.Image) -> modal.Image:
         ignore=["**/.git", "**/__pycache__", "**/*.pyc",
                 "**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.webp", "**/*.bmp",
                 "**/*.npy", "**/*.pth", "**/*.log", "**/*.zip", "**/*.docx",
-                "assets/**", "testdata/**", "notebooks/**",
+                "assets/**", "testdata/**", "testsets/**", "notebooks/**",
                 "data/**", "experiments/**", "out/**", "gt/**", "lr/**"],
     )
 
@@ -141,6 +141,35 @@ def _sh(*cmd: str) -> None:
     import subprocess
     print("+", " ".join(cmd), flush=True)
     subprocess.run(list(cmd), cwd=REPO, check=True)
+
+
+def _sh_commit(*cmd: str, every: int = 300) -> None:
+    """Seperti `_sh`, tetapi `vol.commit()` tiap `every` detik selama berjalan.
+
+    `vol.commit()` di akhir function tidak tercapai bila container mati atau
+    kena timeout, dan berkas yang belum di-commit tidak dijamin tersimpan. Commit
+    berkala membatasi kerugian ke `every` detik terakhir. Commit terakhir ada di
+    `finally`, jadi kegagalan yang tertangkap pun menyimpan yang sudah selesai.
+    """
+    import subprocess
+    import time
+    print("+", " ".join(cmd), flush=True)
+    proc = subprocess.Popen(list(cmd), cwd=REPO)
+    try:
+        last = time.monotonic()
+        while proc.poll() is None:
+            time.sleep(5)
+            if time.monotonic() - last >= every:
+                vol.commit()
+                last = time.monotonic()
+                print("[commit] progres disimpan ke Volume", flush=True)
+    finally:
+        if proc.poll() is None:      # function diinterupsi: hentikan subprocess
+            proc.terminate()
+            proc.wait()
+        vol.commit()
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, list(cmd))
 
 
 # Naskah tesis (Bab 2.4.3) menetapkan data pelatihan subset LSDIR + 20.000
@@ -778,16 +807,97 @@ def infer(fga_mode: str = "none", tag: str = "mag", num_steps: int = 1,
     vol.commit()
 
 
-@app.function(image=metrics_image, gpu=GPU_TRAIN, volumes={VOL: vol}, timeout=3600)
-def metrics(name: str = "baseline", overwrite: bool = False):
-    """PSNR/SSIM/LPIPS terhadap GT yang ditahan."""
+@app.function(image=image, gpu=GPU_TRAIN, volumes={VOL: vol}, timeout=6 * 3600)
+def infer_testset(testset: str, fga_mode: str = "none", tag: str = "v2.1",
+                  num_steps: int = 1, color_fix: str = "", gain: float = 1.0,
+                  out_name: str = "", overwrite: bool = False):
+    """Inferensi pada set uji eksternal: /vol/testsets/<testset>/lq.
+
+    Berbeda dari `infer`, set ini tidak berasal dari data training, jadi tidak
+    ada split yang perlu direkonstruksi dan tidak ada GT yang disalin — GT
+    (bila ada) dibaca `metrics --testset` langsung dari /vol/testsets/<testset>/gt.
+
+    Protokol paper InvSR: --color-fix wavelet untuk ImageNet-Test dan RealSR,
+    tanpa color fix untuk RealSet80. Terapkan setelan yang SAMA pada baseline
+    dan FGA, kalau tidak selisihnya ikut mengukur color fix.
+
+    Keluaran: /vol/out/<testset>_<baseline|mode_tag>_s<N>[_<color_fix>][_g<gain>]
+    """
+    from pathlib import Path
+
+    vol.reload()
+    lq = Path(f"{VOL}/testsets/{testset}/lq")
+    n_lq = len([p for p in lq.glob("*") if p.suffix.lower() in {".png", ".jpg", ".jpeg"}]) \
+        if lq.is_dir() else 0
+    if not n_lq:
+        raise FileNotFoundError(
+            f"tidak ada citra di {lq}. Unggah dulu, mis.:\n"
+            f"  modal volume put ifga-sr <folder-lokal>/lq /testsets/{testset}/lq\n"
+            f"lalu cek: modal volume ls ifga-sr /testsets/{testset}")
+    print(f"[infer_testset] {testset}: {n_lq} citra LR | mode={fga_mode} | "
+          f"{num_steps} langkah | color_fix={color_fix or '-'}", flush=True)
+
+    cfg = _write_config(num_steps)
+    suffix = (f"_s{num_steps}" + (f"_{color_fix}" if color_fix else "")
+              + (f"_{_gtag(gain)}" if gain != 1.0 else ""))
+    name = out_name or (f"{testset}_baseline{suffix}" if fga_mode == "none"
+                        else f"{testset}_{fga_mode}_{tag}{suffix}")
+    _guard_empty(f"{VOL}/out/{name}", "*.png", overwrite,
+                 "pakai --out-name <nama lain>, atau --tag yang berbeda")
+
+    # --sd_path dan --started_ckpt_path wajib; lihat komentar di `infer`.
+    cmd = ["python", "inference_invsr.py",
+           "-i", str(lq), "-o", f"{VOL}/out/{name}",
+           "--cfg_path", cfg, "-n", str(num_steps),
+           "--sd_path", f"{VOL}/models",
+           "--started_ckpt_path", f"{VOL}/weights/noise_predictor_sd_turbo_v5.pth",
+           "--fga_mode", fga_mode]
+    if fga_mode != "none":
+        cmd += ["--fga_ckpt",
+                f"{VOL}/experiments/fga_{fga_mode}_{tag}/fga_{fga_mode}_best.pth",
+                "--fga_gain", str(gain)]
+    if color_fix:
+        cmd += ["--color_fix", color_fix]
+    # Commit berkala: ImageNet-Test berisi 3.000 citra
+    _sh_commit(*cmd)
+    print(f"[infer_testset] -> /vol/out/{name}", flush=True)
+
+
+@app.function(image=metrics_image, gpu=GPU_TRAIN, volumes={VOL: vol}, timeout=4 * 3600)
+def metrics(name: str = "baseline", overwrite: bool = False, testset: str = "",
+            maniqa: bool = False):
+    """Metrik untuk /vol/out/<name>.
+
+    Tanpa --testset: metrik referensi terhadap GT split validasi (/vol/eval/gt).
+    Dengan --testset: GT dari /vol/testsets/<testset>/gt. Bila folder itu tidak
+    ada (mis. RealSet80, citra nyata tanpa pasangan), yang dihitung hanya metrik
+    NON-referensi.
+
+    Selalu menulis /vol/out/metrics_<name>.log (rata-rata) dan .csv (per gambar,
+    masukan scripts/stat_tests.py). --maniqa menambah MANIQA.
+    """
+    from pathlib import Path
+
     vol.reload()
     _guard_empty(f"{VOL}/out", f"metrics_{name}.log", overwrite,
                  "pakai --name yang berbeda")
-    _sh("python", "scripts/cal_metrics_ref.py",
-        "--gt_dir", f"{VOL}/eval/gt",
-        "--sr_dir", f"{VOL}/out/{name}",
-        "--log_name", f"{VOL}/out/metrics_{name}.log")
+    gt = f"{VOL}/testsets/{testset}/gt" if testset else f"{VOL}/eval/gt"
+    log = f"{VOL}/out/metrics_{name}.log"
+    csv = f"{VOL}/out/metrics_{name}.csv"
+    extra = ["--maniqa", "true"] if maniqa else []
+
+    if Path(gt).is_dir() and any(Path(gt).iterdir()):
+        # --bs 1 + CSV: nilai per gambar. Rata-rata yang tercetak tidak berubah.
+        _sh("python", "scripts/cal_metrics_ref.py",
+            "--gt_dir", gt, "--sr_dir", f"{VOL}/out/{name}",
+            "--log_name", log, "--bs", "1", "--per_image_csv", csv, *extra)
+    elif testset:
+        print(f"[metrics] {gt} tidak ada -> hanya metrik non-referensi", flush=True)
+        _sh("python", "scripts/cal_metrics_nonref.py",
+            "--indir", f"{VOL}/out/{name}",
+            "--log_name", log, "--bs", "1", "--per_image_csv", csv, *extra)
+    else:
+        raise FileNotFoundError(f"{gt} kosong — jalankan `infer` baseline lebih dulu")
     vol.commit()
 
 

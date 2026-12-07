@@ -34,10 +34,18 @@ parser.add_argument("--niqe", type=str2bool, default='false', help="NIQE metric"
 parser.add_argument("--maniqa", type=str2bool, default='false', help="MANIQA metric")
 parser.add_argument("--tres", type=str2bool, default='false', help="TReS metric")
 parser.add_argument("--dbcnn", type=str2bool, default='false', help="DBCNN metric")
+parser.add_argument("--log_name", type=str, default='metrics.log',
+                    help="Path log. Nama polos diletakkan di sebelah --indir. Default lama "
+                         "('metrics.log') membuat semua run di satu folder saling menimpa.")
+parser.add_argument("--per_image_csv", type=str, default='',
+                    help="Tulis metrik PER GAMBAR ke CSV ini (untuk scripts/stat_tests.py). "
+                         "Mewajibkan --bs 1.")
 args = parser.parse_args()
+if args.per_image_csv and args.bs != 1:
+    raise SystemExit("--per_image_csv mewajibkan --bs 1 (pada bs>1 nilainya jumlah batch)")
 
 # setting logger
-log_path = str(Path(args.indir).parent / 'metrics.log')
+log_path = str(Path(args.indir).parent / args.log_name)
 logger = base_logger
 logger.remove()
 logger.add(log_path, format="{time:YYYY-MM-DD(HH:mm:ss)}: {message}", mode='w', level='INFO')
@@ -90,6 +98,7 @@ metrics = {
         }
 if args.niqe:
     metrics['NIQE'] = 0
+per_image = []
 for ii, data in enumerate(dataloader):
     im = data['image'].cuda()  # N x h x w x 3, [0,1]
     current_bs = im.shape[0]
@@ -111,6 +120,17 @@ for ii, data in enumerate(dataloader):
         current_clipiqa = clipiqa_metric(im).sum().item()
         current_musiq = musiq_metric(im).sum().item()
 
+    if args.per_image_csv:
+        row = {'name': Path(data['path'][0]).stem,
+               'CLIPIQA': current_clipiqa, 'MUSIQ': current_musiq}
+        if args.maniqa:
+            row['MANIQA'] = current_maniqa
+        if args.niqe:
+            row['NIQE'] = current_niqe
+        if args.pi:
+            row['PI'] = current_pi
+        per_image.append(row)
+
     if (ii+1) % 10 == 0:
         log_str = ('Processing: {:03d}/{:03d}'.format(ii+1, math.ceil(len(dataset) / args.bs)))
         logger.info(log_str)
@@ -130,6 +150,14 @@ for ii, data in enumerate(dataloader):
 
 for key in metrics.keys():
     metrics[key] /= len(dataset)
+
+if args.per_image_csv:
+    import csv
+    with open(args.per_image_csv, 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(per_image[0].keys()))
+        w.writeheader()
+        w.writerows(sorted(per_image, key=lambda r: r['name']))
+    logger.info(f"Metrik per gambar ({len(per_image)} baris) -> {args.per_image_csv}")
 
 if args.refdir:
     metrics['FID'] = fid_metric(args.indir, args.refdir, mode='legacy_pytorch')

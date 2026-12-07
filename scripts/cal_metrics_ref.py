@@ -37,6 +37,10 @@ parser.add_argument("--dists", type=str2bool, default='false', help="Calculating
 parser.add_argument("--maniqa", type=str2bool, default='false', help="Calculating MANIQA")
 parser.add_argument("--pi", type=str2bool, default='false', help="Calculating PI")
 parser.add_argument("--tocpu", type=str2bool, default='false', help="Moving model to CPU")
+parser.add_argument("--per_image_csv", type=str, default='',
+                    help="Tulis metrik PER GAMBAR ke CSV ini (untuk uji statistik). "
+                         "Mewajibkan --bs 1: pada bs>1 nilai yang dihitung adalah rata-rata "
+                         "batch, bukan nilai per gambar.")
 args = parser.parse_args()
 
 # setting logger
@@ -163,6 +167,10 @@ if args.maniqa:
     metrics['MANIQA'] = 0
 if args.pi:
     metrics['PI'] = 0
+per_image = []
+if args.per_image_csv and args.bs != 1:
+    raise SystemExit("--per_image_csv mewajibkan --bs 1 (pada bs>1 yang tersedia hanya "
+                     "rata-rata batch, bukan nilai per gambar)")
 for ii, data in enumerate(dataloader):
     im_sr = data['image'].to(DEV)  # N x h x w x 3, [0,1]
     im_gt = data['gt'].to(DEV)     # N x h x w x 3, [0,1]
@@ -200,6 +208,23 @@ for ii, data in enumerate(dataloader):
     if args.pi:
         current_pi = pi_metric(im_sr).mean().item()
 
+    if args.per_image_csv:
+        row = {'name': Path(data['path'][0]).stem,
+               'PSNR': current_psnr, 'SSIM': current_ssim,
+               'LPIPS_VGG': current_lpips_vgg, 'LPIPS_ALEX': current_lpips_alex,
+               'CLIPIQA': current_clipiqa, 'MUSIQ': current_musiq,
+               'FRC_AUC': current_frc, 'FRC_LOW': current_frc_lo,
+               'FRC_MID': current_frc_mid, 'FRC_HIGH': current_frc_hi}
+        if args.niqe:
+            row['NIQE'] = current_niqe
+        if args.dists:
+            row['DISTS'] = current_dists
+        if args.maniqa:
+            row['MANIQA'] = current_maniqa
+        if args.pi:
+            row['PI'] = current_pi
+        per_image.append(row)
+
     if (ii+1) % 30 == 0:
         log_str = ('Processing: {:03d}/{:03d}, PSNR={:5.2f}, LPIPS={:6.4f}/{:6.4f}, CLIPIQA={:6.4f}, MUSIQ={:6.4f}'.format(
                         ii+1,
@@ -233,6 +258,14 @@ for ii, data in enumerate(dataloader):
 
 for key in metrics.keys():
     metrics[key] /= len(dataset)
+
+if args.per_image_csv:
+    import csv
+    with open(args.per_image_csv, 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(per_image[0].keys()))
+        w.writeheader()
+        w.writerows(sorted(per_image, key=lambda r: r['name']))
+    logger.info(f"Metrik per gambar ({len(per_image)} baris) -> {args.per_image_csv}")
 
 if args.fid:
     metrics['FID'] = fid_metric(args.sr_dir, args.gt_dir)
