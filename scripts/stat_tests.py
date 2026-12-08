@@ -95,7 +95,7 @@ def scene_of(name: str) -> str:
 
 def load(path: str, unit: str) -> dict[str, dict[str, float]]:
     """name -> {metrik: nilai}. Pada unit=scene, merata-ratakan per scene."""
-    rows = list(csv.DictReader(open(path)))
+    rows = list(csv.DictReader(open(path, encoding="utf-8", newline="")))
     if not rows:
         sys.exit(f"{path} kosong")
     metrics = [k for k in rows[0] if k != "name"]
@@ -172,6 +172,11 @@ def fp(x: float) -> str:
 
 
 def main():
+    # Konsol Windows memakai cp1252, yang tidak punya karakter seperti "−" di
+    # laporan. Ganti karakter yang tak terwakili alih-alih crash.
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure"):
+            s.reconfigure(errors="replace")
     a = get_args()
     rng = np.random.default_rng(a.seed)
     base = load(a.base, a.unit)
@@ -264,8 +269,8 @@ def main():
     if a.out:
         out = Path(a.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        Path(str(out) + ".md").write_text(md)
-        with open(str(out) + ".csv", "w", newline="") as f:
+        Path(str(out) + ".md").write_text(md, encoding="utf-8")
+        with open(str(out) + ".csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["condition", "metric", "n", "base", "cond", "diff", "pct",
                         "ci_t_lo", "ci_t_hi", "ci_boot_lo", "ci_boot_hi", "p_ttest",

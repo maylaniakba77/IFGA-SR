@@ -261,7 +261,7 @@ for key in metrics.keys():
 
 if args.per_image_csv:
     import csv
-    with open(args.per_image_csv, 'w', newline='') as f:
+    with open(args.per_image_csv, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=list(per_image[0].keys()))
         w.writeheader()
         w.writerows(sorted(per_image, key=lambda r: r['name']))
