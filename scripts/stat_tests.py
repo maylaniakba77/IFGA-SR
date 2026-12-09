@@ -58,10 +58,11 @@ import numpy as np
 from scipy import stats
 
 HIGHER_BETTER = {"PSNR", "SSIM", "CLIPIQA", "MUSIQ", "MANIQA",
-                 "FRC_AUC", "FRC_LOW", "FRC_MID", "FRC_HIGH"}
+                 "FRC_AUC", "FRC_LOW", "FRC_MID", "FRC_HIGH",
+                 "FRC64_AUC", "FRC64_TOP25"}
 LOWER_BETTER = {"LPIPS_VGG", "LPIPS_ALEX", "NIQE", "DISTS", "PI"}
 ORDER = ["PSNR", "SSIM", "LPIPS_VGG", "LPIPS_ALEX", "DISTS", "FRC_AUC",
-         "FRC_LOW", "FRC_MID", "FRC_HIGH", "CLIPIQA", "MUSIQ", "MANIQA",
+         "FRC_LOW", "FRC_MID", "FRC_HIGH", "FRC64_AUC", "FRC64_TOP25", "CLIPIQA", "MUSIQ", "MANIQA",
          "NIQE", "PI"]
 
 

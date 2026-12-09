@@ -1,8 +1,9 @@
-# Hasil Evaluasi — InvSR + FGA
+# Hasil Evaluasi InvSR + FGA
 
-Hasil utama penelitian: integrasi Fourier-Guided Attention (FGA) pada decoder VAE
-InvSR, dievaluasi pada tiga set uji eksternal sesuai protokol InvSR
-(ImageNet-Test, RealSR-V3, RealSet80) dengan uji statistik berpasangan.
+Dokumen ini memuat hasil utama penelitian, yaitu integrasi Fourier-Guided Attention
+(FGA) pada decoder VAE InvSR. Hasil itu dievaluasi pada tiga set uji eksternal sesuai
+protokol InvSR (ImageNet-Test, RealSR-V3, RealSet80) dan diuji dengan uji statistik
+berpasangan.
 
 Dokumen pendamping: [`TRAINING.md`](TRAINING.md) (desain dan alasan tiap komponen
 loss), [`COMPLEXITY.md`](COMPLEXITY.md) (analisis kompleksitas), dan
@@ -12,9 +13,12 @@ loss), [`COMPLEXITY.md`](COMPLEXITY.md) (analisis kompleksitas), dan
 
 ## Ringkasan
 
-Model `v2.1m40` (dilatih pada 20.000 LSDIR + 20.000 FFHQ), 1 langkah sampling,
-selisih terhadap baseline InvSR. ✓ = signifikan lebih baik, ✗ = signifikan lebih
-buruk, ≈ = tidak berbeda nyata (Wilcoxon, q-BH < 0,05).
+Tabel 1 memuat selisih model `v2.1m40` terhadap baseline InvSR pada 1 langkah
+sampling. Model itu dilatih pada 20.000 citra LSDIR dan 20.000 citra FFHQ. Tanda ✓
+berarti signifikan lebih baik, ✗ berarti signifikan lebih buruk, dan ≈ berarti tidak
+berbeda nyata (Wilcoxon, q-BH < 0,05).
+
+**Tabel 1.** Ringkasan selisih terhadap baseline
 
 | Metrik | ImageNet-Test partial | ImageNet-Test full | RealSR-V3 partial | RealSR-V3 full | RealSet80 partial | RealSet80 full |
 |---|---|---|---|---|---|---|
@@ -28,17 +32,19 @@ buruk, ≈ = tidak berbeda nyata (Wilcoxon, q-BH < 0,05).
 | MUSIQ ↑ | +0,1% ✓ | −1,2% ✗ | **+2,1%** ✓ | +1,3% ✓ | +0,2% ≈ | −0,5% ✗ |
 | MANIQA ↑ | — | — | — | — | −4,6% ✗ | −1,6% ≈ |
 
-Tiga kesimpulan utama:
+Dari Tabel 1 dapat ditarik kesimpulan berikut:
 
 1. **Fidelitas rekonstruksi naik secara konsisten dan signifikan**, termasuk pada
-   foto kamera nyata (RealSR-V3) yang degradasinya tidak pernah dilihat saat
-   training. Perbaikan ini muncul di semua metrik referensi, dengan efek besar
-   (|dz| umumnya 0,6–1,9).
-2. **Pita frekuensi tinggi, sasaran rancangan FGA, membaik signifikan** pada
-   kedua set ber-GT. Konfigurasi `partial` memberi kenaikan terbesar (+9,7%).
-3. **Biayanya penurunan CLIPIQA di semua set dan kedua mode**, sedangkan metrik
-   tanpa-referensi lain tidak konsisten. Ini trade-off distorsi–persepsi: keluaran
-   lebih setia ke ground truth, tetapi kurang "generatif" menurut CLIPIQA.
+   foto kamera nyata (RealSR-V3) yang degradasinya tidak pernah dilihat model saat
+   training. Perbaikan itu muncul di semua metrik referensi dengan efek yang besar
+   (|dz| umumnya 0,6 sampai 1,9).
+2. **Pita frekuensi tinggi, yang menjadi sasaran rancangan FGA, membaik secara
+   signifikan** pada kedua set yang memiliki GT. Kenaikan terbesar diberikan oleh
+   konfigurasi `partial` (+9,7%).
+3. **Sebagai gantinya, CLIPIQA turun di semua set dan pada kedua mode**, sedangkan
+   metrik tanpa referensi yang lain tidak konsisten arahnya. Pola ini sesuai dengan
+   trade-off distorsi-persepsi: keluaran FGA lebih
+   setia pada ground truth, tetapi dinilai kurang "generatif" oleh CLIPIQA.
 
 ---
 
@@ -49,9 +55,10 @@ Tiga kesimpulan utama:
 | | |
 |---|---|
 | Backbone | SD-Turbo + noise predictor InvSR (`noise_predictor_sd_turbo_v5.pth`), **seluruhnya dibekukan** |
-| Modul dilatih | FGA saja, di decoder VAE (`partial`: upsampler terakhir; `full`: ketiga upsampler) |
+| Modul dilatih | FGA saja, di decoder VAE (`partial`: upsampler terakhir, 595.976 parameter; `full`: ketiga upsampler, 2.378.264 parameter) |
+| Checkpoint | `*_best.pth` menurut LPIPS validasi: `partial` step 8.500, `full` step 10.000 |
 | Data latih | 20.000 LSDIR + 20.000 FFHQ (tag `mix40k`), 1 undian degradasi Real-ESRGAN per citra |
-| Konfigurasi latih | resep v2.1: L1 (w 0,1) + loss frekuensi magnitudo (w 2,0, cutoff 0,5) + LPIPS-VGG (w 2,0), tanpa GAN; 10.000 iterasi, crop 256, batch efektif 4, AdamW lr 1e-4, bf16; checkpoint dipilih menurut LPIPS validasi |
+| Konfigurasi latih | resep v2.1 (terverifikasi dari `config.json`, lihat `TRAINING.md` §6.4): L1 (w 0,1) + loss frekuensi magnitudo (w 2,0, cutoff 0,5) + LPIPS-VGG (w 2,0), tanpa GAN; 10.000 iterasi, crop 256, batch efektif 4, AdamW lr 1e-4, bf16; checkpoint dipilih menurut LPIPS validasi |
 | Tag checkpoint | `fga_partial_v2.1m40`, `fga_full_v2.1m40` |
 | Langkah sampling | 1 (timestep 200) |
 | `gain` FGA | 1,0 |
@@ -65,12 +72,13 @@ Tiga kesimpulan utama:
 | RealSet80 | 80 | nyata, beragam | tidak ada | tidak ada | kualitas persepsi pada data liar |
 
 Setelan color fix mengikuti protokol paper InvSR dan diterapkan **sama** pada
-baseline dan FGA, sehingga selisihnya hanya mengukur FGA. LR yang lebih besar
-dari 128 piksel diproses per patch 128 dengan stride 64 (bawaan InvSR).
+baseline maupun FGA, sehingga selisih yang terukur hanya berasal dari FGA. Citra LR
+yang lebih besar dari 128 piksel diproses per patch 128 dengan stride 64, sesuai
+bawaan InvSR.
 
-RealSR-V3 disiapkan dengan `scripts/prepare_realsr.py` dari folder `Test/4`.
-Nama berkas LR dan HR disamakan; LR V3 sudah berukuran ¼ HR, sehingga dipakai
-apa adanya.
+RealSR-V3 disiapkan dengan `scripts/prepare_realsr.py` dari folder `Test/4`, dan nama
+berkas LR serta HR disamakan. Karena LR pada V3 sudah berukuran ¼ HR, citra itu
+dipakai apa adanya tanpa diperkecil lagi.
 
 ### Metrik
 
@@ -81,8 +89,8 @@ apa adanya.
 
 ### Uji statistik
 
-Dihitung oleh `scripts/stat_tests.py` dari metrik **per gambar**. Setiap kondisi
-dibandingkan dengan baseline pada daftar gambar yang identik.
+Uji statistik dihitung oleh `scripts/stat_tests.py` dari metrik **per gambar**, dan
+setiap kondisi dibandingkan dengan baseline pada daftar gambar yang identik.
 
 | | |
 |---|---|
@@ -91,15 +99,15 @@ dibandingkan dengan baseline pada daftar gambar yang identik.
 | Interval kepercayaan | 95%, distribusi-t dan bootstrap persentil (10.000 resample) |
 | Ukuran efek | Cohen's dz (≈ 0,2 kecil, 0,5 sedang, 0,8 besar) dan win rate |
 
-Laporan lengkap per set: `out/stat_ImageNet-Test.md`, `out/stat_RealSR-V3.md`,
-`out/stat_RealSet80.md`.
+Laporan lengkap untuk tiap set tersimpan di `out/stat_ImageNet-Test.md`,
+`out/stat_RealSR-V3.md`, dan `out/stat_RealSet80.md`.
 
 ---
 
 ## Hasil lengkap
 
-Format sel: nilai rata-rata · Δ% terhadap baseline. Kolom terakhir tiap mode
-berisi dz dan win rate.
+Setiap sel berisi nilai rata-rata, lalu Δ% terhadap baseline. Kolom di sebelah
+kanan tiap mode berisi dz dan win rate (persentase citra yang membaik).
 
 ### ImageNet-Test (n = 3.000)
 
@@ -116,10 +124,11 @@ berisi dz dan win rate.
 | CLIPIQA ↑ | **0,7094** | 0,6434 · −9,3% | −1,08 · 11% | 0,6598 · −7,0% | −0,71 · 21% |
 | MUSIQ ↑ | 72,29 | **72,39** · +0,1% | 0,06 · 56% | 71,44 · −1,2% | −0,44 · 30% |
 
-Semua selisih signifikan (q-BH < 0,0001). Dengan n = 3.000, efek yang sangat
-kecil pun lolos uji. Contohnya MUSIQ `partial` (+0,1%, dz 0,06), yang signifikan
-secara statistik tetapi tidak bermakna secara praktis. **Bacalah dz dan Δ, bukan
-p.**
+Semua selisih pada ImageNet-Test signifikan (q-BH < 0,0001). Dengan n = 3.000, efek
+yang sangat kecil pun lolos uji, misalnya MUSIQ `partial` (+0,1%, dz 0,06) yang
+signifikan secara statistik tetapi tidak bermakna secara praktis. Karena itu, besar
+perubahan pada set ini dibaca dari dz dan Δ, sedangkan nilai p hanya menunjukkan
+bahwa arahnya tidak kebetulan.
 
 ### RealSR-V3 (n = 100)
 
@@ -136,9 +145,9 @@ p.**
 | CLIPIQA ↑ | **0,6885** | 0,6538 · −5,0% | −1,01 · 13% | 0,6631 · −3,7% | −0,54 · 29% |
 | MUSIQ ↑ | 68,03 | **69,49** · +2,1% | 0,49 · 80% | 68,92 · +1,3% | 0,27 · 62% |
 
-Semua selisih signifikan kecuali LPIPS-ALEX `full` (≈, q-BH 0,45). MUSIQ
-`full` signifikan menurut BH (q 0,009) tetapi **tidak** menurut Bonferroni
-(p 0,18), jadi buktinya lemah.
+Semua selisih pada RealSR-V3 signifikan kecuali LPIPS-ALEX `full` (≈, q-BH 0,45).
+MUSIQ `full` signifikan menurut BH (q 0,009) tetapi **tidak** menurut Bonferroni
+(p 0,18), sehingga bukti untuk metrik itu lemah.
 
 ### RealSet80 (n = 80, tanpa GT)
 
@@ -157,32 +166,35 @@ efeknya kecil (dz −0,21).
 
 ### Generalisasi ke degradasi nyata
 
-FGA dilatih hanya pada degradasi sintetis Real-ESRGAN. Pada RealSR-V3, yang
-berisi pasangan foto kamera nyata, seluruh metrik referensi tetap membaik dengan
-efek besar dan win rate 79–97% untuk PSNR, SSIM, dan LPIPS-VGG. Jadi perbaikan
-fidelitas **tidak terbatas pada distribusi data latih**. Besarnya memang lebih
-kecil daripada di ImageNet-Test (PSNR +0,49 vs +1,26 dB untuk `partial`), sesuai
-harapan untuk data di luar distribusi.
+FGA hanya dilatih pada degradasi sintetis Real-ESRGAN, tetapi pada RealSR-V3, yang
+berisi pasangan foto kamera nyata, seluruh metrik referensi tetap membaik. Efeknya
+besar, dengan win rate 79 sampai 97% untuk PSNR, SSIM, dan LPIPS-VGG, sehingga
+perbaikan fidelitas **tidak terbatas pada distribusi data latih**. Besarnya memang
+lebih kecil daripada di ImageNet-Test (PSNR +0,49 dB lawan +1,26 dB untuk `partial`),
+dan penurunan ini wajar untuk data di luar distribusi training.
 
 ### Pita frekuensi
 
-FGA paling kuat menaikkan pita **menengah** (+8% sampai +17%) dan **tinggi**
-(+5% sampai +10%). Pita rendah hanya naik 1–2%. Pola yang sama muncul di kedua
-set ber-GT, dan ini sesuai rancangan modul: FGA memperbaiki detail halus yang
-hilang di upsampling decoder, bukan struktur global citra.
+Kenaikan terbesar terjadi pada pita **menengah** (+8% sampai +17%) dan **tinggi**
+(+5% sampai +10%), sedangkan pita rendah hanya naik 1 sampai 2%. Pola yang sama
+muncul di kedua set yang memiliki GT, dan pola itu sesuai dengan rancangan modul:
+FGA ditujukan untuk memulihkan detail halus yang hilang saat upsampling di dalam
+decoder, sementara struktur global citra sudah dibawa oleh jalur bawaan.
 
-### Trade-off distorsi–persepsi
+### Trade-off distorsi-persepsi
 
-CLIPIQA turun di **semua** set dan kedua mode, dengan win rate hanya 11–29%.
-Sebaliknya, LPIPS (jarak persepsi ke GT) membaik. Artinya keluaran FGA lebih mirip
-ground truth, tetapi dinilai kurang "tajam" oleh metrik tanpa-referensi yang
-cenderung menyukai tekstur generatif meskipun tidak setia ke GT. Arah ini konsisten
-dengan temuan pada evaluasi held-out dan dengan eksperimen `gain` (lihat
-Lampiran): semakin besar kontribusi FGA, PSNR naik dan CLIPIQA turun.
+CLIPIQA turun di **semua** set dan pada kedua mode, dengan win rate hanya 11 sampai
+29%. Sebaliknya, LPIPS, yang mengukur jarak persepsi terhadap GT, justru membaik.
+Keluaran FGA dengan demikian lebih mirip ground truth, tetapi dinilai kurang
+"tajam" oleh metrik tanpa referensi yang cenderung menyukai tekstur generatif
+walaupun tekstur itu tidak setia pada GT. Arah ini konsisten dengan temuan pada
+evaluasi held-out dan dengan eksperimen
+`gain` pada Lampiran, karena PSNR naik dan CLIPIQA turun seiring kontribusi FGA
+diperbesar.
 
-Pada RealSet80, yang tidak punya GT, keuntungan fidelitas tidak bisa diukur.
-Akibatnya hanya sisi biaya dari trade-off ini yang terlihat. **Belum ada bukti
-bahwa FGA meningkatkan kualitas persepsi pada data liar.**
+Pada RealSet80, yang tidak memiliki GT, keuntungan fidelitas tidak dapat diukur,
+sehingga hanya sisi biaya dari trade-off ini yang terlihat. **Belum ada bukti bahwa
+FGA meningkatkan kualitas persepsi pada citra dunia nyata tanpa GT.**
 
 ### `partial` vs `full`
 
@@ -192,51 +204,55 @@ bahwa FGA meningkatkan kualitas persepsi pada data liar.**
 | RealSR-V3 | PSNR, SSIM, LPIPS-ALEX, FRC tinggi, MUSIQ | LPIPS-VGG, FRC-AUC, FRC rendah/menengah, CLIPIQA (turun lebih sedikit) |
 | RealSet80 | MUSIQ | CLIPIQA, MANIQA (turun lebih sedikit) |
 
-Tidak ada pemenang mutlak:
-- **`partial`** paling kuat pada pita tinggi, tujuan utama FGA, dan lebih baik
-  pada data nyata RealSR-V3 (PSNR +0,49 vs +0,22 dB).
-- **`full`** sedikit lebih baik pada pita rendah-menengah dan merusak CLIPIQA
-  lebih sedikit, tetapi memakai sekitar 3× parameter FGA dan memori GPU jauh
-  lebih besar. Pada LR > 128 piksel, `full` butuh GPU 48 GB, sedangkan `partial`
-  cukup 24 GB.
+Kedua mode unggul pada metrik yang berbeda, dan tidak ada yang unggul di semuanya.
 
-Dengan biaya lebih rendah dan generalisasi yang lebih baik, **`partial` adalah
-konfigurasi yang disarankan**.
+- **`partial`** paling kuat pada pita tinggi, yang menjadi tujuan utama FGA, dan
+  lebih baik pada data nyata RealSR-V3 (PSNR +0,49 dB lawan +0,22 dB).
+- **`full`** sedikit lebih baik pada pita rendah dan menengah, serta menurunkan
+  CLIPIQA lebih sedikit. Namun, mode ini memakai sekitar 4× parameter FGA (2.378.264 lawan 595.976) dan
+  memori GPU yang jauh lebih besar: pada LR > 128 piksel, `full` membutuhkan GPU
+  48 GB, sedangkan `partial` cukup dengan 24 GB.
+
+Karena biayanya lebih rendah dan generalisasinya lebih baik, **`partial` disarankan
+sebagai konfigurasi utama**.
 
 ---
 
 ## Batasan
 
-**Hanya satu rezim sampling.** Seluruh hasil pada `num_steps = 1`. Matriks
-eksperimen naskah menuntut 1, 3, dan 5 langkah.
+**Hanya satu rezim sampling.** Seluruh hasil diperoleh pada `num_steps = 1`.
+Proposal (Subbab 2.7) menyebut 3 dan 5 langkah sebagai analisis opsional yang
+dijalankan jika sumber daya memungkinkan, dan keduanya belum dijalankan.
 
-**Overhead komputasi belum diukur secara empiris.** Analisis asimtotik ada di
-[`COMPLEXITY.md`](COMPLEXITY.md), tetapi GFLOPs, latensi per citra, dan puncak
-memori GPU antar-varian belum diukur.
+**Overhead komputasi belum diukur secara empiris.** Analisis asimtotiknya sudah ada
+di [`COMPLEXITY.md`](COMPLEXITY.md), tetapi GFLOPs, latensi per citra, dan memori GPU
+puncak tiap varian belum diukur.
 
 **Kualitas persepsi tanpa referensi turun.** CLIPIQA konsisten memburuk, dan pada
-RealSet80 tidak ada metrik yang membaik. Perlu dikonfirmasi dengan perbandingan
-visual, dan bila memungkinkan dengan studi pengguna.
+RealSet80 tidak ada metrik yang membaik secara signifikan. Temuan ini masih perlu
+dikonfirmasi dengan perbandingan visual, dan jika memungkinkan dengan studi
+pengguna.
 
-**Satu seed training.** Setiap mode dilatih sekali. Variasi antar-seed training
-belum diukur, sehingga uji statistik di atas mencakup variasi antar-citra tetapi
-bukan antar-run training.
+**Satu seed training.** Setiap mode hanya dilatih sekali, sehingga variasi
+antar-seed belum diukur. Uji statistik di atas mencakup variasi antarcitra,
+tetapi tidak mencakup variasi antarrun training.
 
-**Korelasi antar-metrik.** PSNR/SSIM dan FRC-AUC/pita-pitanya saling berkorelasi,
-sehingga koreksi ganda di sini konservatif.
+**Korelasi antarmetrik.** PSNR dan SSIM saling berkorelasi, begitu pula FRC-AUC
+dengan pita-pitanya, sehingga koreksi ganda di sini bersifat konservatif.
 
 ---
 
 ## Lampiran: evaluasi held-out model v2.1 (data 10k)
 
-Hasil sebelum evaluasi eksternal, dari model `v2.1` yang dilatih pada 5.000 LSDIR +
-5.000 FFHQ × 4 undian degradasi. Evaluasinya memakai 40 citra held-out (20 scene,
-2 undian) dari distribusi yang sama, **tanpa uji statistik**. Dipertahankan
-karena memuat eksperimen `gain`, yang tidak diulang pada set eksternal.
+Hasil berikut diperoleh sebelum evaluasi eksternal, dari model `v2.1` yang dilatih
+pada 5.000 LSDIR dan 5.000 FFHQ dengan 4 undian degradasi per citra. Evaluasinya
+memakai 40 citra held-out (20 scene, 2 undian) dari distribusi yang sama, **tanpa
+uji statistik**. Bagian ini tetap disimpan karena memuat eksperimen `gain`, yang
+belum diulang pada set eksternal.
 
-### gain 1.0 — perilaku terlatih
+### gain 1,0: perilaku terlatih
 
-Acuan `baseline_onmix` = InvSR tanpa FGA, 40 citra.
+Acuannya adalah `baseline_onmix`, yaitu InvSR tanpa FGA pada 40 citra yang sama.
 
 | metrik | baseline | partial | | full | |
 |---|---|---|---|---|---|
@@ -251,9 +267,10 @@ Acuan `baseline_onmix` = InvSR tanpa FGA, 40 citra.
 
 ### Trade-off terhadap `gain`
 
-`gain` adalah pengali cabang residual FGA saat inferensi:
+`gain` adalah pengali cabang residual FGA saat inferensi, yaitu
 `output = base + gain × delta`. Nilai 0 melewati FGA sepenuhnya dan menghasilkan
-baseline persis; nilai negatif membalik koreksi menjadi unsharp mask.
+baseline yang persis sama, sedangkan nilai negatif membalik koreksi menjadi
+unsharp mask.
 
 | gain | PSNR | SSIM | LPIPS-VGG | FRC-AUC | FRC tinggi | CLIPIQA |
 |---|---|---|---|---|---|---|
@@ -263,28 +280,29 @@ baseline persis; nilai negatif membalik koreksi menjadi unsharp mask.
 | 1,0 (partial) | 27,04 | 0,7850 | 0,3216 | **0,4870** | **0,4593** | 0,5598 |
 | 1,0 (full) | **27,05** | **0,7859** | **0,3136** | 0,4836 | 0,4473 | 0,5789 |
 
-Seluruh metrik bergerak **monoton** terhadap gain. PSNR, SSIM, LPIPS-VGG, dan FRC
-membaik seiring gain naik, sedangkan CLIPIQA turun. Karena `gain` parameter
-inferensi, seluruh kurva dihasilkan dari satu checkpoint tanpa pelatihan ulang.
-Ini memberi kendali pasca-training atas posisi di kurva trade-off distorsi–
-persepsi.
+Seluruh metrik bergerak **monoton** terhadap gain: PSNR, SSIM, LPIPS-VGG, dan FRC
+membaik seiring gain naik, sedangkan CLIPIQA turun. Karena `gain` adalah parameter
+inferensi, seluruh kurva dihasilkan dari satu checkpoint tanpa training ulang,
+sehingga posisi model pada kurva trade-off distorsi-persepsi dapat diatur setelah
+training selesai.
 
 ### Metrik FRC
 
 Fourier Ring Correlation mengukur korelasi antara hasil SR dan ground truth
-**secara terpisah untuk tiap cincin frekuensi**, lalu memberi bobot sama pada
+**secara terpisah untuk tiap cincin frekuensi**, lalu memberi bobot yang sama pada
 tiap cincin:
 
 ```
 FRC(q) = Re[ Σ F_sr · conj(F_gt) ] / sqrt( Σ|F_sr|² · Σ|F_gt|² )
 ```
 
-PSNR dan SSIM didominasi komponen frekuensi rendah, karena spektrum citra natural
-meluruh kira-kira 1/f. Kesalahan pada detail halus nyaris tidak memengaruhi
-keduanya. FRC tidak punya bias itu.
+PSNR dan SSIM didominasi komponen frekuensi rendah karena spektrum citra natural
+meluruh kira-kira sebanding dengan 1/f, sehingga kesalahan pada detail halus nyaris
+tidak memengaruhi keduanya. FRC tidak memiliki bias itu karena setiap cincin diberi
+bobot yang sama.
 
 | pita | rentang | ukuran fitur |
 |---|---|---|
-| rendah | 0–33% Nyquist | > 6 piksel — bentuk besar, gradien |
-| menengah | 33–67% | 3–6 piksel — tekstur sedang |
-| **tinggi** | 67–100% | 2–3 piksel — **detail terhalus** |
+| rendah | 0–33% Nyquist | > 6 piksel: bentuk besar, gradien |
+| menengah | 33–67% | 3–6 piksel: tekstur sedang |
+| **tinggi** | 67–100% | 2–3 piksel: **detail terhalus** |

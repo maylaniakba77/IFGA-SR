@@ -1,10 +1,9 @@
 # FGA Integration & Training Guide
 
-**Destination in repo:** `fga_integration/TRAINING.md`
-
 This document describes how the **FGA (Fourier-Guided Attention) upsampler** is integrated
-into the frozen InvSR pipeline, and how to reproduce the training and ablation study for the
-`partial` and `full` variants.
+into the frozen InvSR pipeline, how it is trained, and which configuration produced the
+reported results ([`RESULTS.md`](RESULTS.md)). For running the pipeline on Modal, see
+[`MODAL.md`](MODAL.md).
 
 ---
 
@@ -15,26 +14,28 @@ is a **VAE decoder** that maps the sampled latent back to pixel space. That deco
 generic SD-Turbo autoencoder — it was never trained for super-resolution, and its nearest/conv
 upsamplers are a known source of high-frequency detail loss.
 
-FGA addresses this by attaching a lightweight, frequency-aware attention branch to the
-decoder's upsampling stages. Everything else in InvSR (VAE encoder, noise predictor, SD-Turbo
-U-Net) remains **completely frozen**.
+FGA addresses this by attaching a lightweight attention branch to the decoder's upsampling
+stages and training it with a **frequency-domain loss**. Everything else in InvSR (VAE encoder,
+noise predictor, SD-Turbo U-Net, and the original decoder weights) remains **completely
+frozen**.
 
 ### Design principles
 
 | Principle | Implementation |
 |---|---|
-| **Non-destructive** | FGA is a *residual* branch: `output = original_upsampler(x) + fga(x)` |
+| **Non-destructive** | FGA is a *residual* branch: `output = original_upsampler(x) + gain · fga(x)` |
 | **Zero-init start** | `fga.unembed` weights/bias are zero-initialized, so at step 0 the model is **bit-identical to baseline InvSR** |
-| **Minimal footprint** | Only FGA parameters are trainable (~0.3M); checkpoints are 1–2 MB |
+| **Minimal footprint** | Only FGA parameters are trainable (~0.3M for `partial`); checkpoints are 1–2 MB |
 | **Cheap to train** | Backbone latents are pre-cached, so one training step is just `vae.decode(...)` |
 | **Backward compatible** | Default `fga_mode` is `"none"`; existing configs behave exactly as before |
+| **Inference-time control** | `gain` scales the residual without retraining (`0` = exact baseline) |
 
 ---
 
 ## 2. Component Map
 
 ```
-fga/archs/
+fga/archs/                      (ported from the FGA-SR paper)
 ├── fga_arch.py       FGA module, CAL (Correlation Attention Layer), OWXRA attention
 ├── subpixmlp.py      SubPixelMLP — LR→HR feature expansion used inside FGA
 └── arch_util.py      MLP, trunc_normal_, conv_flops helpers
@@ -42,14 +43,24 @@ fga/archs/
 fga_integration/
 ├── fga_upsampler.py  FGAUpsample2D — residual wrapper around a diffusers Upsample2D
 ├── patch_decoder.py  inject_fga() — swaps decoder upsamplers in-place
-├── cache_latents.py  Stage 0: runs frozen InvSR, dumps latents + GT to disk
-├── losses.py         FGALoss (pixel + frequency [+ LPIPS]), psnr, spectral_consistency
-└── train_fga.py      Stage 1: fine-tunes FGA only
+├── make_pairs.py     Stage 0: synthesises LR/GT pairs with InvSR's Real-ESRGAN degradation
+├── cache_latents.py  Stage 1: runs frozen InvSR once, dumps latents + GT to disk
+├── losses.py         FGALoss (pixel + frequency [+ LPIPS] [+ sharpness]), monitoring metrics
+├── discriminator.py  PatchGAN + hinge losses (optional, unused in v2.1)
+└── train_fga.py      Stage 2: fine-tunes FGA only
+
+modal_train.py        Runs every stage on Modal GPUs (see MODAL.md)
 ```
+
+Changes to original InvSR code are limited to `sampler_invsr.py` (+32 lines, loads the FGA
+checkpoint) and `inference_invsr.py` (+20 lines, three CLI flags). See §7.
 
 ### Data flow
 
 ```
+HR images (LSDIR + FFHQ)
+   │  make_pairs.py — Real-ESRGAN degradation (InvSR's own classes)
+   ▼
 LR image
    │
    ▼  (FROZEN — run once, cached to disk by cache_latents.py)
@@ -68,44 +79,67 @@ HR image
 
 ---
 
-## 3. The Injection Mechanism
+## 3. The FGA Module and Injection Mechanism
 
-### 3.1 `FGAUpsample2D` (`fga_upsampler.py`)
+### 3.1 `FGA` (`fga/archs/fga_arch.py`)
+
+```python
+x = self.embed(x)                        # conv 3×3: decoder channels (512/256) → 64
+x = self.coattn(x, self.upsample(x))     # SubPixelMLP (×2), then cross-resolution attention
+x = self.unembed(x)                      # conv 3×3: 64 → decoder channels
+```
+
+- **`SubPixelMLP`** expands each LR feature position into 2×2 HR positions (initial guess).
+- **`CAL` / `OWXRA`** — each HR position (query) attends to a **5×5 LR neighbourhood**
+  (key/value) and learns how to assemble fine detail from it. With `window_size=1` and
+  `overlap_ratio=4`, every LR position yields 4 queries × 25 keys, so cost is linear in image
+  size (see [`COMPLEXITY.md`](COMPLEXITY.md) §3).
+
+"Fourier" refers to how FGA is **trained** (the spectral loss in §6.3), not to an FFT inside
+the module.
+
+### 3.2 `FGAUpsample2D` (`fga_upsampler.py`)
 
 Wraps an existing diffusers `Upsample2D`:
 
 ```python
 def forward(self, hidden_states, output_size=None, *args, **kwargs):
-    base  = self.orig(hidden_states, output_size, *args, **kwargs)  # frozen
-    delta = self.fga(hidden_states)                                 # trainable
-    return base + delta
+    base = self.orig(hidden_states, output_size, *args, **kwargs)   # frozen
+    if self.gain == 0.0:
+        return base                                                 # exact baseline
+    delta = self.fga(hidden_states.to(fga_dtype))                   # trainable, float32
+    return base + self.gain * delta.to(base.dtype)
 ```
 
-The original upsampler's parameters are explicitly frozen (`requires_grad_(False)`) inside the
-constructor. Because `fga.unembed` is zero-initialized, `delta == 0` until training moves it.
+- The original upsampler's parameters are frozen (`requires_grad_(False)`) in the constructor.
+- `fga.unembed` is zero-initialized, so `delta == 0` until training moves it.
+- FGA always runs in **float32**, converting at the module boundary, because its softmax
+  attention and LayerNorm are unstable in half precision. The frozen `base` path may run in
+  fp16 during InvSR inference.
+- `gain` is a plain float, not a parameter or buffer, so it never enters the checkpoint.
+  Training always uses `gain = 1.0`.
 
-### 3.2 `inject_fga` (`patch_decoder.py`)
+### 3.3 `inject_fga` (`patch_decoder.py`)
 
 ```python
-inject_fga(vae, mode="partial", inner_dim=64) -> list[Parameter]
+inject_fga(vae, mode="partial", inner_dim=64, gain=1.0) -> list[Parameter]
 ```
 
 It enumerates every `(block_index, upsampler_index)` pair in `vae.decoder.up_blocks`, selects a
-subset according to `mode`, replaces each with an `FGAUpsample2D`, and returns the list of
-newly created trainable parameters.
+subset according to `mode`, replaces each with an `FGAUpsample2D` (cast to float32), and
+returns the newly created trainable parameters.
 
 | `mode` | Upsamplers patched | Purpose |
 |---|---|---|
 | `"none"` | none — returns `[]` immediately | Baseline / control condition |
 | `"partial"` | **last one only** (`targets[-1:]`) | Cheapest variant; acts at the highest resolution |
-| `"full"` | **all** upsamplers | Maximum capacity; multi-scale correction |
+| `"full"` | **all three** upsamplers | Maximum capacity; multi-scale correction |
 
-The returned parameter list is what `train_fga.py` hands to the optimizer. At inference time
-the return value is intentionally discarded.
+The returned list is what `train_fga.py` hands to the optimizer. At inference time it is
+discarded.
 
-> **Ablation note.** `partial` vs `full` is the core of hypothesis H3: does correcting only the
-> final upsampling stage capture most of the gain, or is multi-scale injection required? Report
-> trainable parameter count, FLOPs, and quality metrics for both.
+> **Ablation note.** `partial` vs `full` is hypothesis H3: does correcting only the final
+> upsampling stage capture most of the gain? Result: yes — see `RESULTS.md`.
 
 ---
 
@@ -118,43 +152,49 @@ pip install torch==2.4.0 torchvision==0.19.0 torchaudio==2.4.0 --index-url https
 pip install -U xformers==0.0.27.post2 --index-url https://download.pytorch.org/whl/cu121
 pip install -e ".[torch]"
 pip install -r requirements.txt
-pip install lpips        # only if training with --w_lpips > 0
+pip install lpips        # required for --w_lpips > 0 or --select_by lpips
 ```
 
-All commands below are run **from the repository root**, not from inside `fga_integration/`.
+All commands below are run **from the repository root**. The reported runs used Modal
+([`MODAL.md`](MODAL.md)), which wraps exactly these scripts.
 
 ---
 
-## 5. Stage 0 — Cache Latents
+## 5. Stage 0–1 — Pairs and Latent Cache
 
-Because the entire InvSR backbone is frozen, the latent produced for a given LR image never
-changes across training iterations. Re-running the backbone every step is pure waste. Caching
-turns FGA training into a cheap `latent → HR pixels` task that fits on a free T4/P100 with full
-512×512 HR crops.
+### 5.1 `make_pairs.py` — LR/GT pairs
 
-### Input layout
-
-```
-data/pairs/
-├── lr/  <name>.png     low-resolution inputs
-└── gt/  <name>.png     ground-truth HR, matching filenames
-```
-
-### Verify first (always)
+InvSR synthesises degradations on the fly and never writes LR images. The cache stage needs
+static pairs, so `make_pairs.py` runs **InvSR's own** `RealESRGANDataset` degradation (blur,
+noise, JPEG, resize) and writes lossless PNGs. The degradation protocol therefore stays
+identical to InvSR.
 
 ```bash
+python fga_integration/make_pairs.py \
+  --hr_dir data/source_hr --out_dir data/pairs \
+  --gt_size 512 --draws 1
+```
+
+`--draws N` writes N independent degradations per HR image (`<scene>_d<k>.png`). The reported
+`mix40k` data uses 20,000 LSDIR + 20,000 FFHQ with `--draws 1`; the earlier `mix` data used
+5,000 + 5,000 with `--draws 4`. `--gt_size 512` makes `--crop 256` in training a real random
+crop.
+
+### 5.2 `cache_latents.py` — latents
+
+Because the entire InvSR backbone is frozen, the latent produced for a given LR image never
+changes across training iterations. Caching turns FGA training into a cheap
+`latent → HR pixels` task.
+
+```bash
+# verify first: asserts the latent shape is (1, 4, H/8, W/8)
 python fga_integration/cache_latents.py \
   --cfg_path configs/sample-sd-turbo.yaml \
   --lr_dir data/pairs/lr --gt_dir data/pairs/gt \
-  --out_dir data/cache/steps1 \
-  --num_steps 1 --limit 4
+  --out_dir data/cache/steps1 --num_steps 1 --limit 4
 ```
 
-The script asserts the returned latent shape is `(1, 4, H/8, W/8)` and aborts otherwise. This
-guards against pipelines that ignore `output_type="latent"`. Only after this passes should you
-drop `--limit` and process the full dataset.
-
-### Output layout
+The pipeline is called with `output_type="latent"`, stopping just before VAE decoding.
 
 ```
 data/cache/steps1/
@@ -162,220 +202,224 @@ data/cache/steps1/
 └── gt/     <name>.npy   (3, H, W)   float16, range [0, 1]
 ```
 
-Storage cost is negligible: a 64×64×4 float16 latent is ~32 KB, so 20,000 images ≈ 640 MB.
-The script skips already-cached files, so it is safe to resume after an interruption.
-
-Repeat per sampling-step regime you intend to study (`--num_steps 1 / 2 / 3 / 5`, hypothesis H2).
-**One cache directory is shared by both the `partial` and `full` runs** — do not regenerate it.
+Writes are atomic (temp file + `os.replace`), and on restart each pair is checked for
+**integrity**, not mere existence, so a run interrupted mid-write is repaired rather than
+silently skipped. **One cache directory is shared by both `partial` and `full`** — do not
+regenerate it between variants.
 
 ---
 
-## 6. Stage 1 — Train FGA
+## 6. Stage 2 — Train FGA
 
-### Commands
-
-```bash
-# Variant A — partial
-python fga_integration/train_fga.py \
-  --data_dir data/cache/steps1 \
-  --mode partial \
-  --iters 20000 --batch 1 --accum 8 \
-  --out_dir experiments/fga_partial
-
-# Variant B — full
-python fga_integration/train_fga.py \
-  --data_dir data/cache/steps1 \
-  --mode full \
-  --iters 20000 --batch 1 --accum 8 \
-  --out_dir experiments/fga_full
-```
-
-Both variants **must** use identical `--data_dir`, `--iters`, `--seed`, `--lr`, and loss weights.
-The only difference permitted between them is `--mode`. Otherwise the ablation is not a
-controlled comparison.
-
-### What the script does
+### 6.1 What the script does
 
 1. Loads **only** `AutoencoderKL` (float32) — no U-Net, no noise predictor.
-2. Freezes the entire VAE, then calls `inject_fga` and re-enables grad on FGA parameters only.
-3. Prints trainable parameter count and its percentage of the VAE — **record this for your
-   results table**.
-4. Enables decoder gradient checkpointing to reduce peak memory.
-5. Trains with AdamW, linear warmup + cosine decay, gradient clipping, and mixed precision via
-   `autocast` (weights stay float32 — FGA contains LayerNorm and softmax attention that are
-   unstable in pure fp16).
-6. Computes the loss in float32 because FFT is unstable at half precision.
-7. Validates every `--val_every` steps on a deterministic held-out split and saves the best
-   checkpoint by PSNR.
+2. Freezes the entire VAE, calls `inject_fga`, and re-enables grad on FGA parameters only.
+3. Prints the trainable parameter count and its share of the VAE.
+4. Enables decoder gradient checkpointing.
+5. Trains with AdamW, linear warmup + cosine decay, gradient clipping, and `autocast` mixed
+   precision (weights stay float32). The loss is computed in float32 because FFT is unstable
+   at half precision.
+6. Validates every `--val_every` steps on a held-out split and keeps the best checkpoint
+   according to `--select_by`.
 
-### Key CLI arguments
+### 6.2 Train/validation split
 
-| Flag | Default | Notes |
+`--split_by scene` (default) holds out the first `--val_scenes` sorted **scenes** together with
+all their degradation draws. The split is therefore stable when `--draws` changes, and no scene
+appears in both sets. `--split_by name` (first `--val_size` filenames) is kept only to
+reproduce old runs; it shifts when `--draws` changes.
+
+### 6.3 Loss function
+
+`FGALoss` (`losses.py`):
+
+```
+L_total = w_pixel · L_pixel + w_freq · L_freq [+ w_lpips · L_LPIPS] [+ w_sharp · L_sharp] [+ w_gan · L_GAN]
+```
+
+| Term | `freq_mode` / flag | What it supervises |
 |---|---|---|
-| `--data_dir` | *required* | Output of `cache_latents.py` |
-| `--mode` | `partial` | `partial` \| `full` |
-| `--inner_dim` | `64` | Lower to `32` if VRAM-constrained |
-| `--iters` | `20000` | Optimizer steps (each = `--accum` micro-steps) |
-| `--batch` / `--accum` | `1` / `8` | Effective batch = `batch × accum` |
-| `--lr` | `1e-4` | Cosine-decayed after `--warmup` steps |
-| `--amp` | `bf16` | `off` \| `fp16` \| `bf16`; prefer `bf16` on Ampere+ |
-| `--w_pixel` | `1.0` | Weight of L1/L2 pixel term |
-| `--w_freq` | `0.1` | Weight of frequency-domain term |
-| `--w_lpips` | `0.0` | `> 0` requires the `lpips` package |
-| `--freq_mode` | `full` | `full` \| `highpass` |
-| `--seed` | `123456` | **Keep identical across variants** |
-| `--out_dir` | *required* | Receives checkpoints, `config.json`, `history.json` |
+| `L_pixel` | `--pixel_type l1\|l2` | pixel values, in `[-1, 1]` space |
+| `L_freq` | `full` | L1 on the complex FFT difference. Phase-sensitive and, by Parseval, equivalent to a pixel loss — it rewards **blurring** misaligned detail |
+| | `highpass` | as `full`, restricted to frequencies above `--freq_cutoff` |
+| | **`magnitude`** | L1 on the FFT **magnitude** above `--freq_cutoff` (fraction of Nyquist). Phase is discarded, so the loss rises when high-band energy falls below GT — blurring is no longer a cheap way out. **Used in v2.1** |
+| `L_LPIPS` | `--lpips_net alex\|vgg` | perceptual distance to GT |
+| `L_sharp` | `--w_sharp`, `--sharp_ratio` | one-sided Laplacian-energy deficit; experimental, unused in v2.1 |
+| `L_GAN` | `--w_gan` (`discriminator.py`) | PatchGAN hinge loss; experimental, unused in v2.1 |
 
-### Loss function
+Monitoring metrics: `psnr` (data range 2.0), LPIPS, `laplacian_var`, and `spectral_consistency`.
 
-`FGALoss` (`losses.py`) computes:
+### 6.4 The reported configuration (v2.1)
+
+The results in `RESULTS.md` use this recipe. It was run through Modal; `train_fga.py` script
+defaults differ (see §6.5).
+
+| Setting | Value |
+|---|---|
+| Loss | `w_pixel 0.1` (L1) + `w_freq 2.0` (`magnitude`, `freq_cutoff 0.5`) + `w_lpips 2.0` (`vgg`) |
+| GAN / sharpness | off (`w_gan 0`, `w_sharp 0`) |
+| Optimisation | 10,000 iters, `batch 1 × accum 4`, crop 256, AdamW `lr 1e-4`, `weight_decay 0.01`, warmup 500, `grad_clip 1.0`, bf16 |
+| Split | `split_by scene`, `val_scenes 20` |
+| Checkpoint selection | `select_by lpips` |
+| Seed | 123456 |
+
+Modal equivalent (tag `v2.1m40` = this recipe on `mix40k`):
+
+```bash
+modal run --detach modal_train.py::train --mode partial --data-tag mix40k --tag v2.1m40 \
+  --w-pixel 0.1 --w-freq 2.0 --w-lpips 2.0 --lpips-net vgg --freq-cutoff 0.5 --val-scenes 20
+```
+
+Repeat with `--mode full`. The archived `config.json` of both runs
+(`experiments/fga_{partial,full}_v2.1m40/config.json`, commit `66600cb7`) has been checked
+against the table above and matches on every field; the two files differ only in `mode` and
+`out_dir`. Data: `/vol/cache_mix40k/steps1`.
+
+| Run | FGA parameters | Best checkpoint (val LPIPS) | Val PSNR / LPIPS at best |
+|---|---|---|---|
+| `partial_v2.1m40` | 595,976 | step 8,500 | 25.04 dB / 0.2750 |
+| `full_v2.1m40` | 2,378,264 | step 10,000 (last) | 25.13 dB / 0.2634 |
+
+Inference loads `fga_<mode>_best.pth`. For `full` the best checkpoint is the final step, so
+validation LPIPS was still improving at 10,000 iterations.
+
+**LPIPS ablation (`v2.1m40nolp`).** LPIPS is both a loss term and a primary evaluation metric,
+so the recipe is retrained without it: `--w-lpips 0` and `--select-by loss` (validation loss =
+L1 + frequency), everything else identical to `v2.1m40`. LPIPS then touches neither training
+nor checkpoint selection. Two settings change at once (loss and selection), which must be stated
+when reporting. Commands: `MODAL.md` §10e.
+
+**Why these choices.** `freq_mode=full` and `select_by=psnr` (the script defaults) produce a
+model *smoother* than the baseline: the phase-sensitive loss damps detail that is plausible but
+not pixel-aligned, and PSNR selection picks the smoothest checkpoint. `magnitude` +
+`select_by lpips` + LPIPS-VGG remove both pulls toward blur; the low `w_pixel` stops L1 from
+dominating.
+
+### 6.5 CLI arguments of `train_fga.py`
+
+| Flag | Script default | v2.1 | Notes |
+|---|---|---|---|
+| `--data_dir` | *required* | | output of `cache_latents.py` |
+| `--mode` | `partial` | both | `partial` \| `full` |
+| `--split_by` / `--val_scenes` | `scene` / `8` | `scene` / `20` | §6.2 |
+| `--crop` | `0` (full image) | `256` | must be a multiple of 8; makes `--batch > 1` legal |
+| `--inner_dim` | `64` | `64` | lower to `32` if VRAM-constrained |
+| `--iters` | `20000` | `10000` | optimizer steps (each = `--accum` micro-steps) |
+| `--batch` / `--accum` | `1` / `8` | `1` / `4` | effective batch = `batch × accum` |
+| `--lr` / `--warmup` | `1e-4` / `500` | same | cosine decay after warmup |
+| `--amp` | `bf16` | `bf16` | `off` \| `fp16` \| `bf16` |
+| `--pixel_type` / `--w_pixel` | `l1` / `1.0` | `l1` / `0.1` | |
+| `--freq_mode` / `--w_freq` / `--freq_cutoff` | `full` / `0.1` / `0.25` | `magnitude` / `2.0` / `0.5` | §6.3 |
+| `--w_lpips` / `--lpips_net` | `0.0` / `alex` | `2.0` / `vgg` | |
+| `--w_sharp` / `--sharp_ratio` | `0.0` / `1.0` | off | |
+| `--w_gan` / `--d_lr` / `--d_base` / `--gan_start` | `0.0` / `1e-4` / `64` / `1000` | off | |
+| `--select_by` | `psnr` | `lpips` | `psnr` \| `lpips` \| `loss` \| `sharp` |
+| `--val_every` / `--save_every` | `1000` / `2000` | `500` / `500` | |
+| `--seed` | `123456` | `123456` | **keep identical across variants** |
+| `--out_dir` | *required* | | receives checkpoints, `config.json`, `history.json` |
+
+Both variants **must** use identical data, iterations, seed, optimiser settings, and loss
+weights. The only permitted difference is `--mode`.
+
+### 6.6 Outputs
 
 ```
-L_total = w_pixel * L_pixel + w_freq * L_frequency [+ w_lpips * L_LPIPS]
-```
-
-- `L_pixel` — L1 or L2 on the reconstruction, in `[-1, 1]` space.
-- `L_frequency` — L1 on FFT magnitude. `freq_mode="full"` covers the whole spectrum;
-  `freq_mode="highpass"` restricts it to frequencies above `freq_cutoff`, which targets fine
-  detail specifically.
-- `L_LPIPS` — optional perceptual term, disabled by default (the model is not even loaded when
-  `w_lpips == 0`).
-
-Two diagnostic metrics are also reported: `psnr` (data range 2.0, matching `[-1, 1]`) and
-`spectral_consistency` (1.0 = perfect spectral match).
-
-### Outputs
-
-```
-experiments/fga_partial/
+experiments/fga_partial_<tag>/
 ├── config.json               full argparse snapshot — cite this in the thesis
 ├── history.json              per-step training + validation log
-├── fga_partial_best.pth      best validation PSNR ← use this for evaluation
+├── fga_partial_best.pth      best by --select_by ← used for evaluation
 ├── fga_partial_last.pth      periodic checkpoint
 └── fga_partial_final.pth     end of training
 ```
 
 Checkpoints contain **only** keys matching `".fga."`, plus `mode`, `inner_dim`, `step`, and
-`metrics`. File size is ~1–2 MB.
+`metrics`.
 
 ---
 
-## 7. Stage 2 — Inference Integration
+## 7. Stage 3 — Inference Integration
 
-### 7.1 Sampler hook
+### 7.1 Sampler hook (`sampler_invsr.py`)
 
-`sampler_invsr.py` wires FGA into the full pipeline at the end of `BaseSampler.build_model()`:
+At the end of `BaseSampler.build_model()`:
 
-```python
-from fga_integration.patch_decoder import inject_fga
-...
-self.sd_pipe = sd_pipe
-inject_fga(sd_pipe.vae, mode=self.configs.get("fga_mode", "none"))
+- `fga_mode == "none"` → `inject_fga(..., mode="none")`, i.e. plain InvSR.
+- otherwise → load `fga_ckpt`, assert its `mode` matches, call `inject_fga` with the
+  checkpoint's `inner_dim` and the configured `fga_gain`, then
+  `vae.load_state_dict(state_dict, strict=False)`.
+
+Two assertions guard the load: no **unexpected** keys, and no FGA key left **missing**. Without
+trained weights the zero-initialised `unembed` would make the output identical to baseline, so
+a silent no-op here would invalidate the experiment.
+
+### 7.2 CLI flags (`inference_invsr.py`)
+
+| Flag | Meaning |
+|---|---|
+| `--fga_mode none\|partial\|full` | overrides `fga_mode` in the YAML |
+| `--fga_ckpt <path>` | trained checkpoint (`*_best.pth`) |
+| `--fga_gain <float>` | residual scale: `1.0` as trained, `0.0` exact baseline, negative = reversed correction |
+
+```bash
+python inference_invsr.py -i <lq_dir> -o <out_dir> -n 1 \
+  --fga_mode partial --fga_ckpt experiments/fga_partial_v2.1m40/fga_partial_best.pth \
+  --color_fix wavelet
 ```
 
-`self.configs.get("fga_mode", "none")` reads the key from the YAML config and defaults to
-`"none"`, so every pre-existing config keeps running as plain baseline InvSR.
+The CLI wins over the YAML, so one config serves baseline and both variants.
 
-### 7.2 Config keys
+### 7.3 Precision and memory
 
-```yaml
-fga_mode: partial                                        # none | partial | full
-fga_ckpt: experiments/fga_partial/fga_partial_best.pth
-```
-
-### 7.3 Loading trained weights — REQUIRED
-
-> **Critical:** `inject_fga` only installs the *architecture*. Because `unembed` is
-> zero-initialized, `delta == 0` and the output is **identical to baseline** until trained
-> weights are loaded. Without the block below, your `partial` and `full` evaluations will be
-> indistinguishable from the control condition.
-
-Add immediately after the `inject_fga` call:
-
-```python
-fga_mode = self.configs.get("fga_mode", "none")
-if fga_mode != "none":
-    ckpt = torch.load(self.configs.fga_ckpt, map_location="cuda")
-    assert ckpt["mode"] == fga_mode, (
-        f"Checkpoint was trained with mode={ckpt['mode']} "
-        f"but config requests fga_mode={fga_mode}"
-    )
-    missing, unexpected = sd_pipe.vae.load_state_dict(ckpt["state_dict"], strict=False)
-    assert not unexpected, f"Unexpected keys in FGA checkpoint: {unexpected}"
-    self.write_log(f"Loaded FGA weights ({fga_mode}) from {self.configs.fga_ckpt}")
-```
-
-`strict=False` is necessary because the checkpoint holds only `.fga.` keys, not the whole VAE.
-The `unexpected` assertion is what actually verifies the load succeeded — a silent no-op here is
-the single easiest way to invalidate an entire experiment.
-
-### 7.4 Precision caveat
-
-If the config enables `vae_fp16`, `inject_fga` casts FGA to fp16 to match the original
-upsampler's dtype. FGA weights are trained in float32 precisely because its softmax attention
-and LayerNorm are unstable in half precision. For evaluation runs, either disable `vae_fp16`,
-or explicitly measure whether fp16 degrades your metrics and report it.
+- The SD-Turbo pipeline runs in fp16; FGA stays float32 (§3.2). The resulting precision gap in
+  the `base` path is shared by baseline and FGA runs.
+- Inputs larger than 128 px LR are processed as 128-px patches (stride 64), 8 at a time. In
+  float32, `full` at this size exceeds a 24 GB L4; use a 48 GB GPU (`IFGA_GPU=L40S`, see
+  `MODAL.md` §10c). `partial` fits on an L4.
 
 ---
 
 ## 8. Experiment Matrix
 
-| Run | `fga_mode` | Trainable params | Purpose |
-|---|---|---|---|
-| Baseline | `none` | 0 | Control — unmodified InvSR |
-| FGA-partial | `partial` | ~0.3M | H3: is last-stage correction sufficient? |
-| FGA-full | `full` | ~0.3M × N | H3: does multi-scale injection add value? |
+| Run | `fga_mode` | Status |
+|---|---|---|
+| Baseline | `none` | done — 1 step, 3 test sets |
+| FGA-partial | `partial` | done — 1 step, 3 test sets |
+| FGA-full | `full` | done — 1 step, 3 test sets |
+| FGA-partial / full without LPIPS (`v2.1m40nolp`) | `partial`, `full` | **planned** — LPIPS ablation, 1 step, 3 test sets (`MODAL.md` §10e) |
+| Sampling steps 3 / 5 (H2) | all | **not yet run** |
 
-Cross each variant with sampling steps ∈ {1, 2, 3, 5} (H2) and evaluate on ImageNet-Test,
-RealSRV3, and RealSet80. Use `--color_fix wavelet` when reproducing quantitative numbers on
-ImageNet-Test and RealSRV3, matching the original InvSR protocol.
+Evaluation sets: ImageNet-Test (3,000), RealSR-V3 (100), RealSet80 (80). Use
+`--color_fix wavelet` on ImageNet-Test and RealSR-V3, none on RealSet80 (InvSR protocol).
 
-Report per run: PSNR, SSIM, LPIPS, spectral consistency, trainable parameter count, FGA FLOPs
-(via `FGA.flops(h, w)`), and wall-clock inference latency.
+Per run, report PSNR, SSIM, LPIPS, FRC (AUC and bands), CLIPIQA, MUSIQ, paired statistical
+tests (`scripts/stat_tests.py`), trainable parameter count, FGA FLOPs (`FGA.flops(h, w)`), and
+inference latency. The last two are **not yet measured**.
 
 ---
 
-## 9. Known Issues & Verification Checklist
+## 9. Verification Checklist
 
-### Blocking
+The automated gates on Modal (`MODAL.md` §7–§10) cover these:
 
-- [ ] **`patch_decoder.py` is missing an import.** It calls `FGAUpsample2D(...)` without
-      importing it, which raises `NameError` as soon as `train_fga.py` starts. Add:
-      ```python
-      from fga_integration.fga_upsampler import FGAUpsample2D
-      ```
-- [ ] **No FGA checkpoint loading in the inference path.** See §7.3. Until this exists, no
-      evaluation of `partial` or `full` is meaningful.
+- [x] Latent shape `(1, 4, H/8, W/8)` asserted by `cache_latents.py`.
+- [x] Latent scaling round-trips (`gate_roundtrip`): `cache_latents.py` stores the raw latent;
+      `train_fga.py` divides by `vae.config.scaling_factor` before decoding.
+- [x] Trainable parameter count non-zero and `full > partial` (`gate2`).
+- [x] Untrained FGA output bit-identical to baseline (`gate2`).
+- [x] Trained FGA output differs from baseline, and `partial != full` (`gate_diff`).
+- [x] Checkpoint loading in the inference path (§7.1).
 
-### Verify before the full training run
-
-- [ ] Run `cache_latents.py` with `--limit 4` and confirm the printed latent shape.
-- [ ] Confirm the latent scaling convention round-trips: `cache_latents.py` stores the raw
-      pipeline latent while `train_fga.py` divides by `vae.config.scaling_factor` before
-      decoding. Decode one cached latent with an unmodified VAE and check it looks correct.
-- [ ] Confirm the printed trainable-parameter count is non-zero and that `full` > `partial`.
-- [ ] Confirm the loss at step 0 equals the baseline reconstruction loss (a consequence of
-      zero-init). If it does not, zero-init is not taking effect.
-- [ ] Confirm decoder gradient checkpointing actually engaged — assigning
-      `vae.decoder.gradient_checkpointing = True` directly may not propagate to submodules in
-      some diffusers versions. Prefer `vae._set_gradient_checkpointing(vae.decoder, True)` and
-      verify by comparing peak memory.
-
-### Minor
-
-- `torch.cuda.amp.GradScaler` is deprecated in recent PyTorch in favour of
-  `torch.amp.GradScaler("cuda")`. Harmless, but it emits warnings.
-- `GradScaler` is only enabled for `--amp fp16`; under `bf16` its calls are pass-throughs, which
-  is the correct behaviour.
+Minor: `torch.cuda.amp.GradScaler` is deprecated in favour of `torch.amp.GradScaler("cuda")`;
+it is only active for `--amp fp16`.
 
 ---
 
 ## 10. Reproducibility
 
-Every run writes `config.json` containing the complete argparse namespace, including the seed.
-Archive `config.json` and `history.json` alongside each checkpoint — together they are
-sufficient to reproduce and to defend the numbers reported in the thesis.
+Every run writes `config.json` (complete argparse namespace, including the seed). Archive
+`config.json` and `history.json` with each checkpoint — together they reproduce and defend the
+reported numbers.
 
-The train/validation split is deterministic (the first `val_size` sorted filenames form the
-validation set), so it is stable across runs and identical between the `partial` and `full`
-variants.
+The scene-based split is deterministic (first `--val_scenes` sorted scenes) and identical
+between `partial` and `full` trained on the same cache.

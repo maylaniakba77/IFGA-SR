@@ -118,6 +118,51 @@ def frc_bands(sr, gt, eps=1e-12):
     return (curve.mean().item(), band(0, 1 / 3), band(1 / 3, 2 / 3), band(2 / 3, 1.001))
 
 
+def frc64(sr, gt, n_rings=64, top_frac=0.25, eps=1e-12):
+    """FRC dengan protokol proposal (Bab II 2.6, mengikuti Choi et al. 2025).
+
+    Mengembalikan (FRC64_AUC, FRC64_TOP25).
+
+    BEDANYA DENGAN frc_bands()
+        frc_bands() memakai satu cincin per 1 piksel jari-jari (±256 cincin untuk
+        citra 512) lalu merata-rata per sepertiga rentang frekuensi.
+        Di sini spektrum di dalam lingkaran Nyquist (tanpa DC) dibagi menjadi
+        `n_rings` = 64 cincin konsentris yang masing-masing berisi jumlah titik
+        frekuensi kurang lebih SAMA. Batas cincinnya adalah kuantil jari-jari,
+        sehingga cincin luar lebih tipis daripada cincin dalam.
+
+        FRC64_AUC   : rata-rata korelasi 64 cincin (bobot sama per cincin)
+        FRC64_TOP25 : rata-rata 25% cincin terluar (16 cincin), yaitu pita yang
+                      menurut proposal membedakan antarmetode (tekstur, detail).
+    """
+    lum = lambda x: 0.299 * x[:, 0] + 0.587 * x[:, 1] + 0.114 * x[:, 2]
+    A = torch.fft.fft2(lum(sr).double()).flatten(1)
+    B = torch.fft.fft2(lum(gt).double()).flatten(1)
+    h, w = sr.shape[-2:]
+    fy = torch.fft.fftfreq(h, device=A.device).double() * h
+    fx = torch.fft.fftfreq(w, device=A.device).double() * w
+    r = torch.sqrt(fy[:, None] ** 2 + fx[None, :] ** 2).flatten()
+    qmax = min(h, w) // 2
+    keep = (r > 0) & (r <= qmax)                   # tanpa DC, tanpa sudut spektrum
+    rk = r[keep]
+    # batas cincin = kuantil jari-jari; sort dipakai karena torch.quantile
+    # menolak masukan > 16 juta elemen (citra HR RealSR bisa mendekati itu)
+    rs = torch.sort(rk).values
+    idx = (torch.arange(1, n_rings, device=rk.device) * rs.numel()) // n_rings
+    edges = rs[idx]
+    ring = torch.bucketize(rk, edges, right=True)  # 0 .. n_rings-1
+    A, B = A[:, keep], B[:, keep]
+
+    def acc(v):
+        out = torch.zeros(v.shape[0], n_rings, dtype=v.dtype, device=v.device)
+        return out.index_add_(1, ring, v)
+
+    num, d1, d2 = acc((A * B.conj()).real), acc(A.abs() ** 2), acc(B.abs() ** 2)
+    curve = num / (torch.sqrt(d1 * d2) + eps)
+    n_top = max(1, int(round(n_rings * top_frac)))
+    return curve.mean().item(), curve[:, -n_top:].mean().item()
+
+
 loss_fn_vgg = lpips.LPIPS(net='vgg').to(DEV)
 loss_fn_alex = lpips.LPIPS(net='alex').to(DEV)
 if args.tocpu:
@@ -158,6 +203,8 @@ metrics = {
         'FRC_LOW': 0,
         'FRC_MID': 0,
         'FRC_HIGH': 0,
+        'FRC64_AUC': 0,
+        'FRC64_TOP25': 0,
         }
 if args.niqe:
     metrics['NIQE'] = 0
@@ -193,6 +240,7 @@ for ii, data in enumerate(dataloader):
             (im_sr - 0.5) / 0.5,
             ).mean().item()
     current_frc, current_frc_lo, current_frc_mid, current_frc_hi = frc_bands(im_sr, im_gt)
+    current_frc64, current_frc64_top = frc64(im_sr, im_gt)
     if args.tocpu:
         current_clipiqa = clipiqa_metric(im_sr.cpu()).mean().item()
         current_musiq = musiq_metric(im_sr.cpu()).mean().item()
@@ -214,7 +262,8 @@ for ii, data in enumerate(dataloader):
                'LPIPS_VGG': current_lpips_vgg, 'LPIPS_ALEX': current_lpips_alex,
                'CLIPIQA': current_clipiqa, 'MUSIQ': current_musiq,
                'FRC_AUC': current_frc, 'FRC_LOW': current_frc_lo,
-               'FRC_MID': current_frc_mid, 'FRC_HIGH': current_frc_hi}
+               'FRC_MID': current_frc_mid, 'FRC_HIGH': current_frc_hi,
+               'FRC64_AUC': current_frc64, 'FRC64_TOP25': current_frc64_top}
         if args.niqe:
             row['NIQE'] = current_niqe
         if args.dists:
@@ -247,6 +296,8 @@ for ii, data in enumerate(dataloader):
     metrics['FRC_LOW'] += current_frc_lo * current_bs
     metrics['FRC_MID'] += current_frc_mid * current_bs
     metrics['FRC_HIGH'] += current_frc_hi * current_bs
+    metrics['FRC64_AUC'] += current_frc64 * current_bs
+    metrics['FRC64_TOP25'] += current_frc64_top * current_bs
     if args.niqe:
         metrics['NIQE'] += current_niqe * current_bs
     if args.dists:
@@ -280,6 +331,8 @@ logger.info(f"MEAN FRC-AUC: {metrics['FRC_AUC']:6.4f}")
 logger.info(f"MEAN FRC rendah: {metrics['FRC_LOW']:6.4f}")
 logger.info(f"MEAN FRC menengah: {metrics['FRC_MID']:6.4f}")
 logger.info(f"MEAN FRC tinggi: {metrics['FRC_HIGH']:6.4f}")
+logger.info(f"MEAN FRC64-AUC: {metrics['FRC64_AUC']:6.4f}")
+logger.info(f"MEAN FRC64 25% teratas: {metrics['FRC64_TOP25']:6.4f}")
 if args.fid:
     logger.info(f"MEAN FID: {metrics['FID']:6.2f}")
 if args.niqe:
