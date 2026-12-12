@@ -11,28 +11,26 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 
 ## Ringkasan checklist
 
-**Posisi sekarang (9 Desember 2026):** Fase 0 tinggal 0.4. Pekerjaan berikutnya
-adalah **training ulang ablasi tanpa LPIPS (1.5a)**, dan tugas lain menunggu sampai
-training itu selesai. Training tidak bergantung pada kode FRC-64, jadi dapat
-langsung dimulai; kode itu baru dibutuhkan di laptop Windows sebelum 1.5c (metrik),
-sehingga 0.4 cukup selesai selama training berjalan.
+**Posisi sekarang (12 Desember 2026):** 1.3, 1.4, dan 1.5 selesai. Kode 1.1
+(`overhead`) dan 1.2 (`roundtrip`) sudah ditulis, perintahnya di `MODAL.md` §10f;
+tinggal dijalankan. 2.1 baseline lawan paper butuh tabel paper InvSR.
 
 ### Fase 0: Keputusan dan kebersihan repo
 - [x] 0.1 D1 diputuskan: tambah FRC-64 (`FRC64_AUC`, `FRC64_TOP25`) di samping pita sepertiga
 - [x] 0.2 D2 diputuskan: ablasi, latih ulang tanpa LPIPS (tag `v2.1m40nolp`)
 - [x] 0.3 `config.json` asli `v2.1m40` sudah di repo (commit `66600cb7`) dan cocok dengan resep v2.1
-- [ ] 0.4 Commit perubahan yang tertunda (kode + dokumen), lalu push
+- [x] 0.4 Kode FRC-64 dan dokumen di-commit dan di-push (commit `6d4d4fe5`)
 
 ### Fase 1: Pengukuran yang belum ada (butuh GPU, biaya kecil)
 - [ ] 1.1 Overhead komputasi: parameter, waktu per citra, VRAM puncak → **3.8**
 - [ ] 1.2 Round-trip VAE di DIV2K + FRC → **3.2**
-- [ ] 1.3 Sweep `gain` pada `v2.1m40` di RealSR-V3 → **3.7**
-- [ ] 1.4 (D1 disetujui, kode sudah ada) hitung ulang FRC pada 6 hasil ber-GT yang ada → **3.4, 3.5**
+- [x] 1.3 Sweep `gain` pada `v2.1m40` di RealSR-V3 (`partial`, gain −0,5/0,5/1,5), selesai 12 Desember 2026; `out/stat_RealSR-V3_gain.md` → **3.7**
+- [x] 1.4 (D1 disetujui, kode sudah ada) hitung ulang FRC pada 6 hasil ber-GT yang ada, selesai 10 Desember 2026; uji statistik ImageNet-Test dan RealSR-V3 sudah diulang dengan FRC-64 → **3.4, 3.5**
 - [ ] 1.5 Ablasi LPIPS (`v2.1m40nolp`, `--w-lpips 0 --select-by loss`, perintah di `MODAL.md` §10e) → **3.3, 3.4**
-  - [ ] 1.5a **Training `partial` dan `full` (dikerjakan berikutnya)**
-  - [ ] 1.5b Infer di ImageNet-Test, RealSR-V3, RealSet80 (6 run; `full` RealSR-V3 pakai L40S)
-  - [ ] 1.5c Metrik (6 run) dan unduh CSV
-  - [ ] 1.5d Uji statistik 4 kondisi per set (`partial`, `full`, `partial_nolp`, `full_nolp`)
+  - [x] 1.5a Training `partial` dan `full` selesai (10 Desember 2026); `config.json` dan `history.json` belum dicek
+  - [x] 1.5b Infer di ImageNet-Test, RealSR-V3, RealSet80 (6 run; `full` RealSR-V3 pakai L40S), selesai 10 Desember 2026
+  - [x] 1.5c Metrik (6 run) dan unduh CSV
+  - [x] 1.5d Uji statistik 4 kondisi per set (`partial`, `full`, `partial_nolp`, `full_nolp`); `out/stat_<set>.md`, termasuk FRC-64
 
 ### Fase 2: Analisis tanpa GPU
 - [ ] 2.1 Reproduksi baseline: bandingkan dengan tabel paper InvSR → **3.1**
@@ -107,8 +105,8 @@ Checkpoint terbaik `partial` ada di step 8.500, sedangkan `full` di step 10.000
 
 ### 1.1: Overhead komputasi → 3.8 🤖 kode, 🧑 jalankan
 
-Skrip untuk tugas ini belum ada. Claude akan menulis fungsi Modal `overhead` yang
-mengukur besaran berikut untuk `fga_mode` none, partial, dan full:
+Kode sudah ada: `scripts/overhead.py` dan fungsi Modal `overhead` (`MODAL.md` §10f).
+Fungsi itu mengukur besaran berikut untuk `fga_mode` none, partial, dan full:
 
 | Besaran | Cara |
 |---|---|
@@ -122,6 +120,10 @@ Ketiga varian diukur pada GPU yang sama, yaitu L40S, karena `full` tidak muat di
 untuk LR besar. Biayanya diperkirakan < $1.
 
 ### 1.2: Round-trip VAE DIV2K → 3.2 🤖 kode, 🧑 jalankan
+
+Kode sudah ada: `scripts/roundtrip_vae.py` dan fungsi Modal `roundtrip` (`MODAL.md`
+§10f). Citra dipotong menjadi ubin 512×512, encode sekali, lalu semua kondisi
+men-decode latent yang sama.
 
 Sesuai Subbab 2.3.5 proposal, 100 citra HR DIV2K validation di-encode lalu
 langsung di-decode oleh VAE tanpa proses difusi, kemudian FRC hasilnya dihitung

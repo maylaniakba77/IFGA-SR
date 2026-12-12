@@ -27,6 +27,7 @@ berjalan di GPU adalah [`modal_train.py`](modal_train.py).
 - [10c. Evaluasi set uji eksternal](#10c-evaluasi-set-uji-eksternal)
 - [10d. Uji statistik](#10d-uji-statistik)
 - [10e. Ablasi tanpa LPIPS](#10e-ablasi-tanpa-lpips)
+- [10f. Overhead dan round-trip VAE](#10f-overhead-dan-round-trip-vae)
 - [11. Mengambil hasil](#11-mengambil-hasil)
 - [12. Troubleshooting](#12-troubleshooting)
 - [13. Checklist](#13-checklist)
@@ -1010,6 +1011,62 @@ python scripts/stat_tests.py --base out/metrics_RealSet80_baseline_s1.csv --cond
   LPIPS di loss dilaporkan secara terbuka.
 - Selisih CLIPIQA antara `*_nolp` dan `v2.1m40` menunjukkan apakah penurunan
   CLIPIQA disebabkan LPIPS di loss atau oleh FGA itu sendiri.
+
+## 10f. Overhead dan round-trip VAE
+
+Dua pengukuran untuk Bab III yang tidak butuh training atau infer ulang.
+
+### Overhead komputasi (Bab III 3.8)
+
+`overhead` membangun pipeline InvSR yang sama dengan `infer_testset` untuk
+`none`, `partial`, dan `full`, lalu mengukur parameter FGA, GFLOPs decoder
+(satu latent 64×64, yaitu satu patch HR 512), GFLOPs pipeline untuk LR 128,
+waktu per citra (3 pemanasan + 20 ulangan, CUDA event), dan VRAM puncak.
+Fungsi ini selalu memakai L40S supaya ketiga varian diukur di GPU yang sama,
+jadi `IFGA_GPU` tidak perlu diatur.
+
+```bash
+modal run --detach modal_train.py::overhead --tag v2.1m40
+```
+
+Citra ujinya adalah berkas LR pertama ImageNet-Test (128×128) dan berkas LR
+pertama RealSR-V3. Keluarannya `/vol/out/overhead_v2.1m40/overhead.md` dan
+`overhead.json`. Unduh:
+
+```bash
+modal volume get ifga-sr /out/overhead_v2.1m40 ./out/ --force
+```
+
+### Round-trip VAE DIV2K (Bab III 3.2)
+
+`roundtrip` meng-encode 100 HR DIV2K validation lalu langsung men-decode-nya
+tanpa difusi, sekali dengan decoder asli dan sekali per checkpoint FGA. Setiap
+citra dipotong menjadi ubin 512×512 tanpa tumpang tindih, encode dilakukan
+sekali dengan VAE baseline, dan semua kondisi men-decode latent yang sama.
+DIV2K diunduh otomatis ke `/vol/div2k_valid_hr` pada pemanggilan pertama.
+
+```bash
+modal run --detach modal_train.py::roundtrip --tags v2.1m40,v2.1m40nolp
+```
+
+Keluarannya ada di `/vol/out/roundtrip_DIV2K/`:
+
+- `roundtrip_<kondisi>.csv`: per citra (PSNR, FRC_*, FRC64_*), masukan `stat_tests.py`
+- `roundtrip_curve.csv`: kurva FRC rata-rata per kondisi, untuk grafik 2.3
+- `roundtrip.md`: ringkasan rerata
+- `png_<kondisi>/`: ubin pertama dari 4 citra pertama, untuk panel visual
+
+Unduh lalu uji statistik:
+
+```bash
+modal volume get ifga-sr /out/roundtrip_DIV2K ./out/ --force
+```
+```bash
+python scripts/stat_tests.py --base out/roundtrip_DIV2K/roundtrip_none.csv --cond out/roundtrip_DIV2K/roundtrip_partial_v2.1m40.csv out/roundtrip_DIV2K/roundtrip_full_v2.1m40.csv out/roundtrip_DIV2K/roundtrip_partial_v2.1m40nolp.csv out/roundtrip_DIV2K/roundtrip_full_v2.1m40nolp.csv --labels partial full partial_nolp full_nolp --out out/stat_roundtrip_DIV2K
+```
+
+Jika `full` kehabisan memori di L4, kecilkan `--tile-bs 2` atau jalankan dengan
+`IFGA_GPU=L40S`.
 
 ---
 

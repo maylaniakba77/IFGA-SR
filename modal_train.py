@@ -1019,3 +1019,92 @@ def gate_diff(tags: str = "partial_mag,full_mag", baseline: str = "baseline"):
         m = float(np.mean(diffs))
         print(f"{tag:16} | mean abs diff vs baseline = {m:.4f} (skala 0-255) | "
               f"{'GAGAL -- checkpoint tidak termuat' if m == 0.0 else 'OK'}")
+
+
+# --------------------------------------------------------------------------- #
+# Bab III — overhead komputasi (3.8) dan round-trip VAE (3.2)
+# --------------------------------------------------------------------------- #
+# L40S tetap, bukan GPU_TRAIN: `full` tidak muat di L4 untuk LR besar, dan
+# ketiga varian WAJIB diukur di GPU yang sama agar waktunya sebanding.
+@app.function(image=image, gpu="L40S", volumes={VOL: vol}, timeout=3600)
+def overhead(tag: str = "v2.1m40", realsr_image: str = "", imagenet_image: str = "",
+             color_fix: str = "wavelet", warmup: int = 3, repeat: int = 20,
+             overwrite: bool = False):
+    """Parameter, GFLOPs, waktu per citra, dan VRAM puncak untuk none/partial/full.
+
+    Citra uji: satu LR ImageNet-Test (128x128, satu patch) dan satu LR RealSR-V3
+    (besar, lewat chopping). Default = berkas pertama setelah diurutkan; ganti
+    dengan --imagenet-image / --realsr-image (nama berkas saja).
+
+    Keluaran: /vol/out/overhead_<tag>/overhead.md dan overhead.json
+    """
+    from pathlib import Path
+
+    vol.reload()
+    out = f"{VOL}/out/overhead_{tag}"
+    _guard_empty(out, "overhead.json", overwrite, "pakai --tag lain")
+
+    def pick(testset, name):
+        d = Path(f"{VOL}/testsets/{testset}/lq")
+        files = sorted(p for p in d.glob("*") if p.suffix.lower() in {".png", ".jpg", ".jpeg"})
+        assert files, f"tidak ada citra di {d}"
+        if name:
+            hit = [p for p in files if p.name == name]
+            assert hit, f"{name} tidak ada di {d}"
+            return str(hit[0])
+        return str(files[0])
+
+    ck = lambda m: f"{VOL}/experiments/fga_{m}_{tag}/fga_{m}_best.pth"
+    for m in ("partial", "full"):
+        assert Path(ck(m)).exists(), f"checkpoint tidak ada: {ck(m)}"
+
+    cfg = _write_config(1)
+    _sh("python", "scripts/overhead.py",
+        "--cfg_path", cfg, "--sd_path", f"{VOL}/models",
+        "--started_ckpt_path", f"{VOL}/weights/noise_predictor_sd_turbo_v5.pth",
+        "--ckpt_partial", ck("partial"), "--ckpt_full", ck("full"),
+        "--images", pick("ImageNet-Test", imagenet_image), pick("RealSR-V3", realsr_image),
+        "--color_fix", color_fix, "--warmup", str(warmup), "--repeat", str(repeat),
+        "--out_dir", out)
+    vol.commit()
+    print(f"[overhead] -> {out}/overhead.md", flush=True)
+
+
+@app.function(image=image, gpu=GPU_TRAIN, volumes={VOL: vol}, timeout=3 * 3600)
+def roundtrip(tags: str = "v2.1m40", n: int = 100, tile: int = 512, tile_bs: int = 4,
+              save_png: int = 4, overwrite: bool = False):
+    """Round-trip VAE pada 100 HR DIV2K validation: baseline lalu FGA terpasang.
+
+    `tags` satu atau lebih tag checkpoint dipisah koma, mis. "v2.1m40,v2.1m40nolp";
+    tiap tag menambah kondisi partial dan full. HR DIV2K diunduh otomatis ke
+    /vol/div2k_valid_hr bila belum ada.
+
+    Keluaran: /vol/out/roundtrip_DIV2K/ (roundtrip_<kondisi>.csv, roundtrip_curve.csv,
+    roundtrip.md, png_<kondisi>/)
+    """
+    import os
+    from pathlib import Path
+
+    vol.reload()
+    out = f"{VOL}/out/roundtrip_DIV2K"
+    _guard_empty(out, "roundtrip.md", overwrite, "hapus foldernya atau pakai --overwrite")
+
+    hr = f"{VOL}/div2k_valid_hr"
+    os.makedirs(hr, exist_ok=True)
+    if not any(Path(hr).glob("*.png")):
+        print("[roundtrip] mengunduh DIV2K validation HR", flush=True)
+        _prepare_div2k(hr, "valid")
+        vol.commit()
+
+    conds = ["none"]
+    for t in [x.strip() for x in tags.split(",") if x.strip()]:
+        for m in ("partial", "full"):
+            ck = f"{VOL}/experiments/fga_{m}_{t}/fga_{m}_best.pth"
+            assert Path(ck).exists(), f"checkpoint tidak ada: {ck}"
+            conds.append(f"{m}={ck}")
+
+    _sh_commit("python", "scripts/roundtrip_vae.py",
+               "--hr_dir", hr, "--out_dir", out, "--conds", ",".join(conds),
+               "--n", str(n), "--tile", str(tile), "--tile_bs", str(tile_bs),
+               "--save_png", str(save_png))
+    print(f"[roundtrip] -> {out}/roundtrip.md", flush=True)
