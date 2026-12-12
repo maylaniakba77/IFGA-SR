@@ -103,6 +103,8 @@ def timed(fn, warmup, repeat):
 
 
 def main():
+    # Locale container Modal = ASCII; tabel memakai "×" dan "Δ"
+    sys.stdout.reconfigure(encoding="utf-8")
     args = parse()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -151,7 +153,7 @@ def main():
         gc.collect()
         torch.cuda.empty_cache()
 
-    (out_dir / "overhead.json").write_text(json.dumps(res, indent=2))
+    (out_dir / "overhead.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
     # Ringkasan markdown: selisih terhadap baseline
     base = res["modes"].get("none")
@@ -179,7 +181,7 @@ def main():
                 f"| {pct(s['ms_median'], b and b['ms_median'])} | {s['peak_mib']:.0f} "
                 f"| {pct(s['peak_mib'], b and b['peak_mib'])} |")
     md = "\n".join(lines) + "\n"
-    (out_dir / "overhead.md").write_text(md)
+    (out_dir / "overhead.md").write_text(md, encoding="utf-8")
     print("\n" + md, flush=True)
 
 

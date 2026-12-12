@@ -136,6 +136,8 @@ def tiles_of(path, t):
 
 
 def main():
+    # Locale container Modal = ASCII; tabel memakai "×" dan "Δ"
+    sys.stdout.reconfigure(encoding="utf-8")
     args = parse()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -206,7 +208,7 @@ def main():
                     a = (rec[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype("uint8")
                     Image.fromarray(a).save(png_dir / f"{name}.png")
 
-        with open(out_dir / f"roundtrip_{label}.csv", "w", newline="") as f:
+        with open(out_dir / f"roundtrip_{label}.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["name", *METRICS])
             w.writerows(rows)
@@ -221,7 +223,7 @@ def main():
     # 3) Kurva dan ringkasan
     labels = list(curves)
     q = len(next(iter(curves.values())))
-    with open(out_dir / "roundtrip_curve.csv", "w", newline="") as f:
+    with open(out_dir / "roundtrip_curve.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["freq", *labels])
         for i in range(q):
@@ -234,7 +236,7 @@ def main():
         lines.append(f"| {l} | " + " | ".join(
             f"{v:.2f}" if m == "PSNR" else f"{v:.4f}" for m, v in zip(METRICS, summary[l])) + " |")
     md = "\n".join(lines) + "\n"
-    (out_dir / "roundtrip.md").write_text(md)
+    (out_dir / "roundtrip.md").write_text(md, encoding="utf-8")
     print("\n" + md, flush=True)
 
 
