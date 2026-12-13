@@ -29,6 +29,7 @@ berjalan di GPU adalah [`modal_train.py`](modal_train.py).
 - [10e. Ablasi tanpa LPIPS](#10e-ablasi-tanpa-lpips)
 - [10f. Overhead dan round-trip VAE](#10f-overhead-dan-round-trip-vae)
 - [10g. Kurva FRC dan grafik Bab III](#10g-kurva-frc-dan-grafik-bab-iii)
+- [10h. Sampling 3 dan 5 langkah (PLAN O.1)](#10h-sampling-3-dan-5-langkah-plan-o1)
 - [11. Mengambil hasil](#11-mengambil-hasil)
 - [12. Troubleshooting](#12-troubleshooting)
 - [13. Checklist](#13-checklist)
@@ -1099,6 +1100,155 @@ python scripts/make_figures.py
 
 Keluaran di `out/figures/`: `kalibrasi_runs.md`, `train_v2.1m40.png`, `frc_<set>.png`,
 `frc_roundtrip_DIV2K.png`, `delta_<set>.png`, `gain_RealSR-V3.png`.
+
+---
+
+## 10h. Sampling 3 dan 5 langkah (PLAN O.1)
+
+Menjawab analisis opsional Bab II 2.7: apakah manfaat FGA mengecil ketika difusi
+memiliki iterasi korektif. Checkpoint `v2.1m40` dipakai apa adanya (dilatih pada laten
+1 langkah). Timestep mengikuti default `inference_invsr.py`: 3 langkah
+`[200, 100, 50]`, 5 langkah `[250, 200, 150, 100, 50]`. Baseline ImageNet-Test dapat
+dicocokkan dengan Tabel 1 paper InvSR (3 langkah {200, 100, 50}: PSNR 23,41; 5 langkah:
+PSNR 22,70).
+
+Keluaran: `/vol/out/<Set>_<baseline|mode_tag>_s3_wavelet` dan `..._s5_wavelet`, jadi
+hasil 1 langkah tidak tertimpa. `full` pada RealSR-V3 butuh L40S (§10c); perintahnya
+sudah memasang dan mencabut `IFGA_GPU` (PowerShell).
+
+### 1. Inferensi (12 run)
+
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --num-steps 3 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode partial --tag v2.1m40 --num-steps 3 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode full --tag v2.1m40 --num-steps 3 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --num-steps 5 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode partial --tag v2.1m40 --num-steps 5 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode full --tag v2.1m40 --num-steps 5 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --num-steps 3 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode partial --tag v2.1m40 --num-steps 3 --color-fix wavelet
+```
+```bash
+$env:IFGA_GPU="L40S"; modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode full --tag v2.1m40 --num-steps 3 --color-fix wavelet; Remove-Item Env:IFGA_GPU
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --num-steps 5 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode partial --tag v2.1m40 --num-steps 5 --color-fix wavelet
+```
+```bash
+$env:IFGA_GPU="L40S"; modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode full --tag v2.1m40 --num-steps 5 --color-fix wavelet; Remove-Item Env:IFGA_GPU
+```
+
+### 2. Metrik (12 run, setelah inferensi terkait selesai)
+
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_baseline_s3_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_partial_v2.1m40_s3_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_full_v2.1m40_s3_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_baseline_s5_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_partial_v2.1m40_s5_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_full_v2.1m40_s5_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_baseline_s3_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_partial_v2.1m40_s3_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_full_v2.1m40_s3_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_baseline_s5_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_partial_v2.1m40_s5_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_full_v2.1m40_s5_wavelet --testset RealSR-V3
+```
+
+### 3. Unduh CSV
+
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_baseline_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_partial_v2.1m40_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_full_v2.1m40_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_baseline_s5_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_partial_v2.1m40_s5_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_full_v2.1m40_s5_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_baseline_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_partial_v2.1m40_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_full_v2.1m40_s3_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_baseline_s5_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_partial_v2.1m40_s5_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_full_v2.1m40_s5_wavelet.csv ./out/ --force
+```
+
+### 4. Uji statistik (lokal)
+
+Setiap varian dibandingkan dengan baseline pada jumlah langkah yang **sama**.
+
+```bash
+python scripts/stat_tests.py --base out/metrics_ImageNet-Test_baseline_s3_wavelet.csv --cond out/metrics_ImageNet-Test_partial_v2.1m40_s3_wavelet.csv out/metrics_ImageNet-Test_full_v2.1m40_s3_wavelet.csv --labels partial full --out out/stat_ImageNet-Test_s3
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_ImageNet-Test_baseline_s5_wavelet.csv --cond out/metrics_ImageNet-Test_partial_v2.1m40_s5_wavelet.csv out/metrics_ImageNet-Test_full_v2.1m40_s5_wavelet.csv --labels partial full --out out/stat_ImageNet-Test_s5
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_RealSR-V3_baseline_s3_wavelet.csv --cond out/metrics_RealSR-V3_partial_v2.1m40_s3_wavelet.csv out/metrics_RealSR-V3_full_v2.1m40_s3_wavelet.csv --labels partial full --out out/stat_RealSR-V3_s3
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_RealSR-V3_baseline_s5_wavelet.csv --cond out/metrics_RealSR-V3_partial_v2.1m40_s5_wavelet.csv out/metrics_RealSR-V3_full_v2.1m40_s5_wavelet.csv --labels partial full --out out/stat_RealSR-V3_s5
+```
 
 ---
 
