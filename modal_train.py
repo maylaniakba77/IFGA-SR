@@ -1108,3 +1108,35 @@ def roundtrip(tags: str = "v2.1m40", n: int = 100, tile: int = 512, tile_bs: int
                "--n", str(n), "--tile", str(tile), "--tile_bs", str(tile_bs),
                "--save_png", str(save_png))
     print(f"[roundtrip] -> {out}/roundtrip.md", flush=True)
+
+
+@app.function(image=metrics_image, cpu=8, volumes={VOL: vol}, timeout=2 * 3600)
+def frc_curves(testset: str = "ImageNet-Test", tags: str = "v2.1m40,v2.1m40nolp",
+               suffix: str = "_s1_wavelet", overwrite: bool = False):
+    """Kurva FRC rata-rata per kondisi pada satu set uji ber-GT (PLAN_BAB3 2.3, Bab III 3.5).
+
+    Kondisi: baseline + partial/full untuk tiap tag. Folder SR yang dibaca:
+    /vol/out/<testset>_baseline<suffix> dan /vol/out/<testset>_<mode>_<tag><suffix>.
+    CPU saja, tanpa GPU.
+
+    Keluaran: /vol/out/frc_curve_<testset>.csv
+    """
+    from pathlib import Path
+
+    vol.reload()
+    _guard_empty(f"{VOL}/out", f"frc_curve_{testset}.csv", overwrite, "pakai --overwrite")
+    gt = f"{VOL}/testsets/{testset}/gt"
+    assert Path(gt).is_dir(), f"GT tidak ada: {gt}"
+
+    srs = [f"baseline={VOL}/out/{testset}_baseline{suffix}"]
+    for t in [x.strip() for x in tags.split(",") if x.strip()]:
+        lab = "" if t == "v2.1m40" else "_" + t.replace("v2.1m40", "")
+        for m in ("partial", "full"):
+            srs.append(f"{m}{lab}={VOL}/out/{testset}_{m}_{t}{suffix}")
+    for s in srs:
+        d = s.split("=", 1)[1]
+        assert Path(d).is_dir(), f"folder SR tidak ada: {d}"
+
+    _sh("python", "scripts/frc_curves.py", "--gt_dir", gt, "--sr", *srs,
+        "--out", f"{VOL}/out/frc_curve_{testset}.csv")
+    vol.commit()

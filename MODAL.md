@@ -28,6 +28,7 @@ berjalan di GPU adalah [`modal_train.py`](modal_train.py).
 - [10d. Uji statistik](#10d-uji-statistik)
 - [10e. Ablasi tanpa LPIPS](#10e-ablasi-tanpa-lpips)
 - [10f. Overhead dan round-trip VAE](#10f-overhead-dan-round-trip-vae)
+- [10g. Kurva FRC dan grafik Bab III](#10g-kurva-frc-dan-grafik-bab-iii)
 - [11. Mengambil hasil](#11-mengambil-hasil)
 - [12. Troubleshooting](#12-troubleshooting)
 - [13. Checklist](#13-checklist)
@@ -1067,6 +1068,37 @@ python scripts/stat_tests.py --base out/roundtrip_DIV2K/roundtrip_none.csv --con
 
 Jika `full` kehabisan memori di L4, kecilkan `--tile-bs 2` atau jalankan dengan
 `IFGA_GPU=L40S`.
+
+---
+
+## 10g. Kurva FRC dan grafik Bab III
+
+`frc_curves` menghitung kurva FRC rata-rata per kondisi (baseline, `partial`, `full`,
+`partial_nolp`, `full_nolp`) pada satu set uji ber-GT, langsung dari citra SR di
+volume. Hanya CPU, tanpa GPU. Keluarannya `/vol/out/frc_curve_<set>.csv`.
+
+```bash
+modal run --detach modal_train.py::frc_curves --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::frc_curves --testset RealSR-V3 --overwrite
+```
+```bash
+modal volume get ifga-sr /out/frc_curve_ImageNet-Test.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/frc_curve_RealSR-V3.csv ./out/ --force
+```
+
+`--overwrite` pada RealSR-V3 diperlukan hanya jika file itu sudah ada di volume.
+Lalu buat ulang semua tabel dan grafik (lokal, tanpa GPU):
+
+```bash
+python scripts/make_figures.py
+```
+
+Keluaran di `out/figures/`: `kalibrasi_runs.md`, `train_v2.1m40.png`, `frc_<set>.png`,
+`frc_roundtrip_DIV2K.png`, `delta_<set>.png`, `gain_RealSR-V3.png`.
 
 ---
 
