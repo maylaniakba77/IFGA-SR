@@ -36,7 +36,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 - [ ] 2.1 Reproduksi baseline: bandingkan dengan tabel paper InvSR → **3.1**
 - [x] 2.2 Rangkum kalibrasi loss v2–v7 dan kurva training → **3.3** (`out/figures/kalibrasi_runs.md`, `train_v2.1m40.png`)
 - [ ] 2.3 Kurva FRC per varian per dataset → **3.5** (RealSR-V3 3 kondisi dan round-trip DIV2K sudah; ImageNet-Test dan nolp menunggu `frc_curves`, `MODAL.md` §10g)
-- [ ] 2.4 Panel visual crop GT / baseline / parsial / penuh → **3.9**
+- [ ] 2.4 Panel visual crop GT / baseline / parsial / penuh → **3.9** (RealSR-V3 sudah: `out/figures/panel_RealSR-V3.png`, `python scripts/make_panels.py --set RealSR-V3`; ImageNet-Test butuh citra SR diunduh)
 - [x] 2.5 Grafik ringkasan (bar Δ per metrik, kurva trade-off gain) → **3.4, 3.7** (`out/figures/delta_<set>.png`, `gain_RealSR-V3.png`)
 
 ### Fase 3: Penulisan
