@@ -4,7 +4,9 @@ Memilih citra dan posisi crop secara otomatis, supaya contoh tidak dipilih denga
 
   Citra  : `--n_win` citra dengan kenaikan FRC_HIGH `partial` terbesar terhadap baseline
            (dari CSV metrik per gambar), ditambah `--n_lose` citra dengan penurunan
-           terbesar (kasus FGA kalah, dilaporkan supaya jujur).
+           terbesar (kasus FGA kalah, dilaporkan supaya jujur). `--lose_min_hp` membuang
+           kandidat kalah yang GT-nya hampir datar (rerata |HP| di bawah ambang), karena
+           FRC_HIGH pada citra gelap/datar didominasi noise. Default 0 = tanpa saringan.
   Crop   : jendela `--crop` piksel (langkah crop/4) dengan selisih galat frekuensi tinggi
            terbesar antara baseline dan `partial`. Galat frekuensi tinggi =
            |HP(SR) - HP(GT)| pada luminance, HP = citra dikurangi Gaussian blur (sigma 2).
@@ -17,6 +19,7 @@ dengan PSNR crop. Keluaran: out/figures/panel_<set>.png dan panel_<set>.csv (daf
 
 Contoh:
     python scripts/make_panels.py --set RealSR-V3
+    python scripts/make_panels.py --set ImageNet-Test --lose_min_hp 0.015
 """
 import argparse
 import csv
@@ -71,6 +74,7 @@ def main():
     ap.add_argument("--n_lose", type=int, default=1)
     ap.add_argument("--crop", type=int, default=128)
     ap.add_argument("--metric", default="FRC_HIGH")
+    ap.add_argument("--lose_min_hp", type=float, default=0.0)
     args = ap.parse_args()
 
     ts, k = args.set, args.crop
@@ -83,8 +87,18 @@ def main():
     m = {lab: pd.read_csv(ROOT / f"out/metrics_{ts}_{suf}.csv").set_index("name")
          for lab, suf in COLS}
     d = (m["partial"][args.metric] - m["baseline"][args.metric]).dropna().sort_values()
-    picks = [(n, "menang") for n in d.index[::-1][:args.n_win]] + \
-            [(n, "kalah") for n in d.index[:args.n_lose]]
+    gt_dir = ROOT / f"testsets/{ts}/gt"
+    lose = []
+    for n in d.index:
+        if len(lose) >= args.n_lose:
+            break
+        if args.lose_min_hp > 0:
+            e = np.abs(hp_lum(load(next(gt_dir.glob(n + ".*"))))).mean()
+            if e < args.lose_min_hp:
+                print(f"  lewati {n} (kalah): rerata |HP| GT {e:.4f} < {args.lose_min_hp}")
+                continue
+        lose.append(n)
+    picks = [(n, "menang") for n in d.index[::-1][:args.n_win]] + [(n, "kalah") for n in lose]
 
     rows = []
     for name, kind in picks:
