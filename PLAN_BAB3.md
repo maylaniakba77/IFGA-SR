@@ -43,7 +43,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 - [x] 3.1 Perbarui `RESULTS.md` dengan semua hasil Fase 1–2 (ringkasan 8 poin, FRC-64, kurva FRC dan takik 8 px, reproduksi baseline, ablasi LPIPS, sweep `gain`, overhead, round-trip DIV2K, panel, kalibrasi, batasan baru)
 - [x] 3.2 Tulis draf Bab III (subbab 3.1–3.10) → `docs/BAB3.md` (draf pertama, 10 tabel, 10 gambar; poin konfirmasi penulis di komentar awal berkas)
 - [x] 3.3 Tulis Bab IV Kesimpulan dan Saran → `docs/BAB4.md` (draf pertama: 5 kesimpulan, 8 saran)
-- [ ] 3.4 Selaraskan Bab II dengan yang benar-benar dilakukan (loss, GPU, FRC)
+- [x] 3.4 Selaraskan Bab II dengan yang benar-benar dilakukan (loss, GPU, FRC) → daftar revisi `docs/REVISI_BAB2.md`; penerapan ke naskah Word oleh penulis
 
 ### Opsional (proposal menyebutnya "apabila sumber daya dan waktu memungkinkan")
 - [ ] O.1 Rezim 3 dan 5 langkah sampling

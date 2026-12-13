@@ -139,7 +139,8 @@ The returned list is what `train_fga.py` hands to the optimizer. At inference ti
 discarded.
 
 > **Ablation note.** `partial` vs `full` is hypothesis H3: does correcting only the final
-> upsampling stage capture most of the gain? Result: yes — see `RESULTS.md`.
+> upsampling stage capture most of the gain? Result: yes, and `partial` is better on the
+> highest band (FRC-64 TOP25) and on RealSR-V3 — see `RESULTS.md`.
 
 ---
 
@@ -383,18 +384,22 @@ The CLI wins over the YAML, so one config serves baseline and both variants.
 
 | Run | `fga_mode` | Status |
 |---|---|---|
-| Baseline | `none` | done — 1 step, 3 test sets |
-| FGA-partial | `partial` | done — 1 step, 3 test sets |
-| FGA-full | `full` | done — 1 step, 3 test sets |
-| FGA-partial / full without LPIPS (`v2.1m40nolp`) | `partial`, `full` | **planned** — LPIPS ablation, 1 step, 3 test sets (`MODAL.md` §10e) |
-| Sampling steps 3 / 5 (H2) | all | **not yet run** |
+| Baseline | `none` | done — 1 step, 3 test sets; reproduces InvSR paper (`out/figures/baseline_vs_paper.md`) |
+| FGA-partial (`v2.1m40`) | `partial` | done — 1 step, 3 test sets |
+| FGA-full (`v2.1m40`) | `full` | done — 1 step, 3 test sets |
+| FGA-partial / full without LPIPS (`v2.1m40nolp`) | `partial`, `full` | done — LPIPS ablation, 1 step, 3 test sets (`MODAL.md` §10e) |
+| `gain` sweep −0.5 / 0.5 / 1.5 | `partial` | done — RealSR-V3 (`out/stat_RealSR-V3_gain.md`) |
+| VAE round-trip, DIV2K | all | done — `out/roundtrip_DIV2K/` |
+| Overhead (GFLOPs, latency, peak VRAM) | all | done — L40S (`out/overhead_v2.1m40/overhead.md`) |
+| Sampling steps 3 / 5 (H2) | all | **not yet run** (PLAN O.1) |
+| Second training seed | `partial`, `full` | **not yet run** (PLAN O.2) |
 
 Evaluation sets: ImageNet-Test (3,000), RealSR-V3 (100), RealSet80 (80). Use
 `--color_fix wavelet` on ImageNet-Test and RealSR-V3, none on RealSet80 (InvSR protocol).
 
-Per run, report PSNR, SSIM, LPIPS, FRC (AUC and bands), CLIPIQA, MUSIQ, paired statistical
-tests (`scripts/stat_tests.py`), trainable parameter count, FGA FLOPs (`FGA.flops(h, w)`), and
-inference latency. The last two are **not yet measured**.
+Per run, report PSNR, SSIM, LPIPS (VGG and AlexNet), FRC (bands and FRC-64), CLIPIQA, MUSIQ,
+MANIQA (RealSet80), and paired statistical tests (`scripts/stat_tests.py`). Results and
+discussion: `RESULTS.md`; thesis draft: `docs/BAB3.md`.
 
 ---
 
