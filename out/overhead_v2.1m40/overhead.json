@@ -1,0 +1,93 @@
+{
+  "gpu": "NVIDIA L40S",
+  "num_steps": 1,
+  "color_fix": "wavelet",
+  "warmup": 3,
+  "repeat": 20,
+  "modes": {
+    "none": {
+      "fga_params": 0,
+      "decoder_gflops": 2514.518933504,
+      "decoder_ms_median": 29.97815990447998,
+      "decoder_ms_mean": 29.988612747192384,
+      "decoder_peak_mib": 3227.03955078125,
+      "pipeline_gflops_lr128": 5808.91809792,
+      "images": {
+        "ILSVRC2012_val_00000001.png": {
+          "lr_hw": [
+            128,
+            128
+          ],
+          "ms_median": 100.72278213500977,
+          "ms_mean": 101.36675415039062,
+          "peak_mib": 3229.41357421875
+        },
+        "Canon_001.png": {
+          "lr_hw": [
+            250,
+            350
+          ],
+          "ms_median": 1147.4284057617188,
+          "ms_mean": 1149.5304138183594,
+          "peak_mib": 6800.419921875
+        }
+      }
+    },
+    "partial": {
+      "fga_params": 595876,
+      "decoder_gflops": 2656.856834048,
+      "decoder_ms_median": 50.020864486694336,
+      "decoder_ms_mean": 50.28164443969727,
+      "decoder_peak_mib": 4684.14453125,
+      "pipeline_gflops_lr128": 5951.255998464,
+      "images": {
+        "ILSVRC2012_val_00000001.png": {
+          "lr_hw": [
+            128,
+            128
+          ],
+          "ms_median": 123.93963241577148,
+          "ms_mean": 123.80578727722168,
+          "peak_mib": 4686.5185546875
+        },
+        "Canon_001.png": {
+          "lr_hw": [
+            250,
+            350
+          ],
+          "ms_median": 1453.40966796875,
+          "ms_mean": 1453.686865234375,
+          "peak_mib": 19218.19482421875
+        }
+      }
+    },
+    "full": {
+      "fga_params": 2377964,
+      "decoder_gflops": 2731.536416768,
+      "decoder_ms_median": 58.55129623413086,
+      "decoder_ms_mean": 59.16417293548584,
+      "decoder_peak_mib": 4693.947265625,
+      "pipeline_gflops_lr128": 6025.935581184,
+      "images": {
+        "ILSVRC2012_val_00000001.png": {
+          "lr_hw": [
+            128,
+            128
+          ],
+          "ms_median": 136.1597900390625,
+          "ms_mean": 137.06216049194336,
+          "peak_mib": 4696.3212890625
+        },
+        "Canon_001.png": {
+          "lr_hw": [
+            250,
+            350
+          ],
+          "ms_median": 1580.6428833007812,
+          "ms_mean": 1581.2577209472656,
+          "peak_mib": 19227.99755859375
+        }
+      }
+    }
+  }
+}
