@@ -13,7 +13,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 
 **Posisi sekarang (14 Desember 2026):** Fase 1 selesai. Hasil 1.1 di
 `out/overhead_v2.1m40/`, hasil 1.2 di `out/roundtrip_DIV2K/` dan
-`out/stat_roundtrip_DIV2K.md`. 2.1 baseline lawan paper butuh tabel paper InvSR.
+`out/stat_roundtrip_DIV2K.md`. 2.1 selesai (`out/figures/baseline_vs_paper.md`).
 
 ### Fase 0: Keputusan dan kebersihan repo
 - [x] 0.1 D1 diputuskan: tambah FRC-64 (`FRC64_AUC`, `FRC64_TOP25`) di samping pita sepertiga
@@ -33,7 +33,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
   - [x] 1.5d Uji statistik 4 kondisi per set (`partial`, `full`, `partial_nolp`, `full_nolp`); `out/stat_<set>.md`, termasuk FRC-64
 
 ### Fase 2: Analisis tanpa GPU
-- [ ] 2.1 Reproduksi baseline: bandingkan dengan tabel paper InvSR → **3.1**
+- [x] 2.1 Reproduksi baseline: bandingkan dengan tabel paper InvSR → **3.1** (`out/figures/baseline_vs_paper.md`: ImageNet-Test dan RealSet80 cocok sampai digit terakhir; RealSR-V3 PSNR −1,89 dB, SSIM −0,015, LPIPS +0,020, padahal CLIPIQA/MUSIQ dekat; alignment GT dan setelan default sudah diperiksa, penyebab belum diketahui)
 - [x] 2.2 Rangkum kalibrasi loss v2–v7 dan kurva training → **3.3** (`out/figures/kalibrasi_runs.md`, `train_v2.1m40.png`)
 - [x] 2.3 Kurva FRC per varian per dataset → **3.5** (`out/figures/frc_{ImageNet-Test,RealSR-V3,roundtrip_DIV2K}.png`, 5 kondisi; `full` punya takik periodik di f ≈ 0,25 / 0,5 / 0,75 = periode 8 / 4 px, sama dengan grid latent VAE)
 - [x] 2.4 Panel visual crop GT / baseline / parsial / penuh → **3.9** (`out/figures/panel_RealSR-V3.png` dari `--set RealSR-V3`; `out/figures/panel_ImageNet-Test.png` dari `--set ImageNet-Test --lose_min_hp 0.015`, kandidat kalah yang GT-nya hampir datar dilewati karena FRC_HIGH-nya didominasi noise. Kasus kalah ImageNet `00033440`: partial menghaluskan pori kecil sehingga FRC_HIGH turun, tetapi PSNR crop tetap naik 22,27 → 23,03 dB)
