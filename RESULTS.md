@@ -386,8 +386,8 @@ Diukur pada NVIDIA L40S, 1 langkah, color fix wavelet, 3 pemanasan dan 20 ulanga
 
 Tambahan GFLOPs kecil, tetapi waktu decoder naik jauh lebih besar daripada
 GFLOPs-nya. Dugaan kami, penyebabnya adalah FGA yang berjalan di float32 sementara
-decoder bawaan berjalan di fp16, ditambah operasi FFT dan attention yang kurang
-efisien di GPU dibanding konvolusi. Dugaan ini belum diprofil per operasi. Pada level pipeline, overhead per citra 23 sampai 38%.
+decoder bawaan berjalan di fp16, ditambah attention berjendela dan Fourier feature
+(sin/cos) pada SubPixelMLP yang kurang efisien di GPU dibanding konvolusi. Dugaan ini belum diprofil per operasi. Pada level pipeline, overhead per citra 23 sampai 38%.
 Memori puncak pada LR besar hampir tiga kali lipat, dan menjadi biaya praktis
 terbesar FGA.
 

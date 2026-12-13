@@ -41,7 +41,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 
 ### Fase 3: Penulisan
 - [x] 3.1 Perbarui `RESULTS.md` dengan semua hasil Fase 1–2 (ringkasan 8 poin, FRC-64, kurva FRC dan takik 8 px, reproduksi baseline, ablasi LPIPS, sweep `gain`, overhead, round-trip DIV2K, panel, kalibrasi, batasan baru)
-- [ ] 3.2 Tulis draf Bab III (subbab 3.1–3.10)
+- [x] 3.2 Tulis draf Bab III (subbab 3.1–3.10) → `docs/BAB3.md` (draf pertama, 10 tabel, 10 gambar; poin konfirmasi penulis di komentar awal berkas)
 - [ ] 3.3 Tulis Bab IV Kesimpulan dan Saran
 - [ ] 3.4 Selaraskan Bab II dengan yang benar-benar dilakukan (loss, GPU, FRC)
 
