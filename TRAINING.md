@@ -278,8 +278,8 @@ against the table above and matches on every field; the two files differ only in
 
 | Run | FGA parameters | Best checkpoint (val LPIPS) | Val PSNR / LPIPS at best |
 |---|---|---|---|
-| `partial_v2.1m40` | 595,976 | step 8,500 | 25.04 dB / 0.2750 |
-| `full_v2.1m40` | 2,378,264 | step 10,000 (last) | 25.13 dB / 0.2634 |
+| `partial_v2.1m40` | 595,876 | step 8,500 | 25.04 dB / 0.2750 |
+| `full_v2.1m40` | 2,377,964 | step 10,000 (last) | 25.13 dB / 0.2634 |
 
 Inference loads `fga_<mode>_best.pth`. For `full` the best checkpoint is the final step, so
 validation LPIPS was still improving at 10,000 iterations.

@@ -55,7 +55,7 @@ Dari Tabel 1 dapat ditarik kesimpulan berikut:
 | | |
 |---|---|
 | Backbone | SD-Turbo + noise predictor InvSR (`noise_predictor_sd_turbo_v5.pth`), **seluruhnya dibekukan** |
-| Modul dilatih | FGA saja, di decoder VAE (`partial`: upsampler terakhir, 595.976 parameter; `full`: ketiga upsampler, 2.378.264 parameter) |
+| Modul dilatih | FGA saja, di decoder VAE (`partial`: upsampler terakhir, 595.876 parameter; `full`: ketiga upsampler, 2.377.964 parameter) |
 | Checkpoint | `*_best.pth` menurut LPIPS validasi: `partial` step 8.500, `full` step 10.000 |
 | Data latih | 20.000 LSDIR + 20.000 FFHQ (tag `mix40k`), 1 undian degradasi Real-ESRGAN per citra |
 | Konfigurasi latih | resep v2.1 (terverifikasi dari `config.json`, lihat `TRAINING.md` §6.4): L1 (w 0,1) + loss frekuensi magnitudo (w 2,0, cutoff 0,5) + LPIPS-VGG (w 2,0), tanpa GAN; 10.000 iterasi, crop 256, batch efektif 4, AdamW lr 1e-4, bf16; checkpoint dipilih menurut LPIPS validasi |
@@ -209,7 +209,7 @@ Kedua mode unggul pada metrik yang berbeda, dan tidak ada yang unggul di semuany
 - **`partial`** paling kuat pada pita tinggi, yang menjadi tujuan utama FGA, dan
   lebih baik pada data nyata RealSR-V3 (PSNR +0,49 dB lawan +0,22 dB).
 - **`full`** sedikit lebih baik pada pita rendah dan menengah, serta menurunkan
-  CLIPIQA lebih sedikit. Namun, mode ini memakai sekitar 4× parameter FGA (2.378.264 lawan 595.976) dan
+  CLIPIQA lebih sedikit. Namun, mode ini memakai sekitar 4× parameter FGA (2.377.964 lawan 595.876) dan
   memori GPU yang jauh lebih besar: pada LR > 128 piksel, `full` membutuhkan GPU
   48 GB, sedangkan `partial` cukup dengan 24 GB.
 

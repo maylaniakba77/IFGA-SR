@@ -11,9 +11,9 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 
 ## Ringkasan checklist
 
-**Posisi sekarang (12 Desember 2026):** 1.3, 1.4, dan 1.5 selesai. Kode 1.1
-(`overhead`) dan 1.2 (`roundtrip`) sudah ditulis, perintahnya di `MODAL.md` §10f;
-tinggal dijalankan. 2.1 baseline lawan paper butuh tabel paper InvSR.
+**Posisi sekarang (14 Desember 2026):** Fase 1 selesai. Hasil 1.1 di
+`out/overhead_v2.1m40/`, hasil 1.2 di `out/roundtrip_DIV2K/` dan
+`out/stat_roundtrip_DIV2K.md`. 2.1 baseline lawan paper butuh tabel paper InvSR.
 
 ### Fase 0: Keputusan dan kebersihan repo
 - [x] 0.1 D1 diputuskan: tambah FRC-64 (`FRC64_AUC`, `FRC64_TOP25`) di samping pita sepertiga
@@ -22,11 +22,11 @@ tinggal dijalankan. 2.1 baseline lawan paper butuh tabel paper InvSR.
 - [x] 0.4 Kode FRC-64 dan dokumen di-commit dan di-push (commit `6d4d4fe5`)
 
 ### Fase 1: Pengukuran yang belum ada (butuh GPU, biaya kecil)
-- [ ] 1.1 Overhead komputasi: parameter, waktu per citra, VRAM puncak → **3.8**
-- [ ] 1.2 Round-trip VAE di DIV2K + FRC → **3.2**
+- [x] 1.1 Overhead komputasi: parameter, waktu per citra, VRAM puncak → **3.8**
+- [x] 1.2 Round-trip VAE di DIV2K + FRC → **3.2**
 - [x] 1.3 Sweep `gain` pada `v2.1m40` di RealSR-V3 (`partial`, gain −0,5/0,5/1,5), selesai 12 Desember 2026; `out/stat_RealSR-V3_gain.md` → **3.7**
 - [x] 1.4 (D1 disetujui, kode sudah ada) hitung ulang FRC pada 6 hasil ber-GT yang ada, selesai 10 Desember 2026; uji statistik ImageNet-Test dan RealSR-V3 sudah diulang dengan FRC-64 → **3.4, 3.5**
-- [ ] 1.5 Ablasi LPIPS (`v2.1m40nolp`, `--w-lpips 0 --select-by loss`, perintah di `MODAL.md` §10e) → **3.3, 3.4**
+- [x] 1.5 Ablasi LPIPS (`v2.1m40nolp`, `--w-lpips 0 --select-by loss`, perintah di `MODAL.md` §10e) → **3.3, 3.4**
   - [x] 1.5a Training `partial` dan `full` selesai (10 Desember 2026); `config.json` dan `history.json` belum dicek
   - [x] 1.5b Infer di ImageNet-Test, RealSR-V3, RealSet80 (6 run; `full` RealSR-V3 pakai L40S), selesai 10 Desember 2026
   - [x] 1.5c Metrik (6 run) dan unduh CSV

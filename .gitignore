@@ -177,3 +177,4 @@ cython_debug/
 .pypirc
 # Dataset uji (ImageNet-Test, RealSR, RealSet80) — besar, tidak masuk git
 testsets/
+roundtrip_log.txt
