@@ -40,7 +40,7 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 - [x] 2.5 Grafik ringkasan (bar Δ per metrik, kurva trade-off gain) → **3.4, 3.7** (`out/figures/delta_<set>.png`, `gain_RealSR-V3.png`)
 
 ### Fase 3: Penulisan
-- [ ] 3.1 Perbarui `RESULTS.md` dengan semua hasil Fase 1–2
+- [x] 3.1 Perbarui `RESULTS.md` dengan semua hasil Fase 1–2 (ringkasan 8 poin, FRC-64, kurva FRC dan takik 8 px, reproduksi baseline, ablasi LPIPS, sweep `gain`, overhead, round-trip DIV2K, panel, kalibrasi, batasan baru)
 - [ ] 3.2 Tulis draf Bab III (subbab 3.1–3.10)
 - [ ] 3.3 Tulis Bab IV Kesimpulan dan Saran
 - [ ] 3.4 Selaraskan Bab II dengan yang benar-benar dilakukan (loss, GPU, FRC)
