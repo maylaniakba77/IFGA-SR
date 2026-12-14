@@ -9,8 +9,9 @@ Tujuan (1.5) pada proposal. Saran disusun dari keterbatasan pada Subbab 3.10.4.
 ## 4.1 Kesimpulan
 
 Penelitian ini mengintegrasikan modul Fourier-Guided Attention (FGA) sebagai cabang
-residual pada upsampler decoder VAE InvSR, lalu mengevaluasinya pada mode sampling satu
-langkah dengan faktor pembesaran ×4. Berdasarkan hasil pada Bab III, kesimpulan
+residual pada upsampler decoder VAE InvSR, lalu mengevaluasinya dengan faktor pembesaran
+×4, terutama pada mode sampling satu langkah dan sebagai pembanding pada tiga dan lima
+langkah. Berdasarkan hasil pada Bab III, kesimpulan
 penelitian ini adalah sebagai berikut.
 
 1. Masalah yang dirumuskan pada Subbab 1.3 terbukti ada. Pada uji round-trip DIV2K,
@@ -24,7 +25,11 @@ penelitian ini adalah sebagai berikut.
    3,1%, serta LPIPS-ALEX sebesar 5,4% dan 1,9%. Seluruh perbaikan itu signifikan setelah
    koreksi uji ganda. PSNR ikut naik 1,26 dB dan 0,49 dB. Untuk varian penuh, hipotesis
    hanya diterima sebagian, karena FRC-64 TOP25 tidak berbeda nyata dari baseline pada
-   kedua set.
+   kedua set. Vonis ini berlaku untuk sampling satu langkah, yaitu rezim tempat FGA
+   dilatih. Pada tiga dan lima langkah, PSNR dan LPIPS kedua varian tetap membaik
+   signifikan (PSNR varian penuh sampai +1,94 dB pada ImageNet-Test), tetapi FRC pita
+   tinggi dan FRC-64 TOP25 berbalik lebih buruk daripada baseline. Bagian hipotesis yang
+   menyangkut frekuensi tinggi karena itu tidak berlaku untuk rezim multi-langkah.
 
 3. Perbaikan tersebut terikat pada laten keluaran InvSR. Pada laten bersih hasil encode
    citra HR, semua varian FGA menurunkan PSNR sebesar 1,5 sampai 2,4 dB. FGA yang dilatih
@@ -52,9 +57,11 @@ penelitian ini adalah sebagai berikut.
 Berdasarkan keterbatasan yang diuraikan pada Subbab 3.10.4, beberapa arah penelitian
 lanjutan disarankan sebagai berikut.
 
-1. Evaluasi FGA pada sampling tiga dan lima langkah perlu dilakukan untuk menguji apakah
-   manfaat FGA mengecil ketika proses difusi memiliki iterasi korektif. Analisis ini sudah
-   direncanakan pada Subbab 2.7 tetapi belum dijalankan.
+1. FGA perlu dilatih pada laten sampling tiga atau lima langkah, atau pada campuran
+   laten dari beberapa jumlah langkah. Pada penelitian ini checkpoint satu langkah dipakai
+   tanpa pelatihan ulang di rezim multi-langkah, dan perbaikan frekuensi tingginya
+   hilang. Pelatihan semacam itu dapat menguji dugaan bahwa FGA menarik keluaran ke
+   tingkat detail rezim pelatihannya.
 
 2. Pelatihan dengan beberapa seed diperlukan agar variasi antarrun pelatihan dapat
    diukur, karena uji statistik pada penelitian ini hanya mencakup variasi antarcitra.

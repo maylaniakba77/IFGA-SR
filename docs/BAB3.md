@@ -27,8 +27,8 @@ cakupan integrasi (Subbab 3.6), dan parameter `gain` (Subbab 3.7). Subbab 3.8 me
 overhead komputasi, Subbab 3.9 menampilkan hasil kualitatif, dan Subbab 3.10 membahas
 seluruh temuan terhadap hipotesis penelitian.
 
-Seluruh hasil diperoleh pada mode sampling satu langkah (timestep 200) dengan faktor
-pembesaran ×4. Varian parsial memasang FGA pada upsampler terakhir decoder (595.876
+Kecuali pada Subbab 3.4.6, seluruh hasil diperoleh pada mode sampling satu langkah
+(timestep 200) dengan faktor pembesaran ×4. Varian parsial memasang FGA pada upsampler terakhir decoder (595.876
 parameter terlatih), sedangkan varian penuh memasangnya pada ketiga upsampler
 (2.377.964 parameter). Pada tabel dan gambar, kedua varian juga ditulis dengan nama
 konfigurasinya di kode, yaitu `partial` dan `full`.
@@ -356,6 +356,68 @@ ukuran piksel, tetapi lebih jauh menurut ukuran persepsi. Komponen LPIPS menahan
 kecenderungan itu, sehingga perbaikan fidelitas `v2.1m40` tidak dibayar dengan keluaran
 yang lebih kabur.
 
+### 3.4.6 Sampling Tiga dan Lima Langkah
+
+Subbab 2.7 menyebut sampling tiga dan lima langkah sebagai analisis opsional. Kedua mode
+dijalankan dengan timestep bawaan InvSR, yaitu {200, 100, 50} untuk tiga langkah dan
+{250, 200, 150, 100, 50} untuk lima langkah, pada ImageNet-Test dan RealSR-V3. Checkpoint
+FGA yang dipakai sama dengan Subbab 3.4.2, padahal laten pelatihannya berasal dari sampling
+satu langkah. Pengujian ini dengan demikian juga mengukur seberapa jauh FGA bertahan di
+luar rezim pelatihannya.
+
+Baseline lebih dulu dicocokkan dengan Tabel 1 paper InvSR. PSNR baseline pada ImageNet-Test
+adalah 23,41 dB untuk tiga langkah dan 22,70 dB untuk lima langkah, sama dengan angka paper
+sampai digit yang dicetak. Pipeline multi-langkah penelitian ini dengan demikian setara
+dengan pipeline paper. Selisih FGA terhadap baseline tercantum pada Tabel 3.8.
+
+**Tabel 3.8** Δ terhadap baseline pada 1, 3, dan 5 langkah sampling
+
+| Set | Varian | Langkah | PSNR | LPIPS-VGG | LPIPS-ALEX | FRC pita tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-Test | Parsial | 1 | +1,26 dB | −4,3% | −5,4% | **+9,7%** | **+4,2%** | −9,3% | +0,1% |
+| | | 3 | +1,45 dB | −4,3% | −8,0% | −5,5% ✗ | −12,5% ✗ | −7,9% | +1,7% |
+| | | 5 | +1,45 dB | −4,9% | −10,1% | −15,4% ✗ | −22,4% ✗ | −7,2% | +2,8% |
+| | Penuh | 1 | +1,31 dB | −5,5% | −4,5% | **+4,7%** | −1,5% ≈ | −7,0% | −1,2% ✗ |
+| | | 3 | +1,77 dB | −6,3% | −8,6% | −10,3% ✗ | −17,1% ✗ | −4,9% | +0,2% ≈ |
+| | | 5 | **+1,94 dB** | **−7,3%** | **−12,0%** | −20,1% ✗ | −25,9% ✗ | −2,7% | +1,7% |
+| RealSR-V3 | Parsial | 1 | +0,49 dB | −3,1% | −1,9% | **+9,7%** | **+6,1%** | −5,0% | +2,1% |
+| | | 3 | **+0,60 dB** | −3,3% | −1,9% | +3,0% | −3,5% ≈ | −4,0% | +2,8% |
+| | | 5 | **+0,60 dB** | −3,8% | **−3,5%** | −6,1% ≈ | −14,6% ✗ | −3,3% | +3,3% |
+| | Penuh | 1 | +0,22 dB | −3,5% | −0,2% ≈ | +5,5% | −1,1% ≈ | −3,7% | +1,3% |
+| | | 3 | +0,45 dB | −4,2% | +0,2% ≈ | −1,6% ≈ | −11,5% ✗ | −0,9% ≈ | +2,6% |
+| | | 5 | +0,59 dB | **−5,2%** | −1,8% | −11,5% ✗ | −22,8% ✗ | +1,6% ≈ | **+4,4%** |
+
+Keterangan: semua sel signifikan menurut q-BH < 0,05 kecuali yang bertanda ≈. Tanda ✗
+menandai perubahan signifikan ke arah yang lebih buruk pada metrik yang semula membaik di
+satu langkah. Pada LPIPS, nilai negatif berarti lebih baik. Keluarga uji BH pada satu
+langkah mencakup varian tanpa LPIPS (Subbab 3.4.5), sedangkan pada tiga dan lima langkah
+hanya mencakup varian parsial dan penuh. Sumber: `out/stat_<Set>_s3.md` dan
+`out/stat_<Set>_s5.md`.
+
+Tabel 3.8 memisahkan dua kelompok metrik yang bergerak ke arah berlawanan ketika jumlah
+langkah bertambah. Kelompok pertama adalah PSNR, SSIM, dan LPIPS. Perbaikan FGA pada
+kelompok ini bertahan, bahkan membesar. Pada ImageNet-Test, baseline kehilangan sekitar
+0,7 dB setiap kali langkah ditambah, sedangkan keluaran FGA kehilangan lebih sedikit,
+sehingga selisih PSNR varian penuh naik dari +1,31 dB menjadi +1,94 dB. LPIPS-ALEX varian
+penuh membaik dari −4,5% menjadi −12,0% pada set yang sama. MUSIQ juga ikut naik, dan
+penurunan CLIPIQA mengecil sampai tidak berbeda nyata pada varian penuh di RealSR-V3.
+
+Kelompok kedua adalah FRC pita tinggi dan FRC-64 TOP25, yang berbalik arah. Keunggulan
+FGA pada satu langkah berubah menjadi kekalahan yang signifikan pada lima langkah, dengan
+win rate FRC-64 TOP25 hanya 12 sampai 15% pada ImageNet-Test. Penyebabnya terlihat pada
+nilai absolut. FRC pita tinggi baseline pada ImageNet-Test naik dari 0,188 (satu langkah)
+ke 0,214 dan 0,236, sedangkan nilai varian parsial bertahan di 0,206, 0,202, dan 0,200.
+FRC-64 TOP25 baseline juga naik dari 0,222 ke 0,284, sementara varian parsial tetap di
+kisaran 0,22. Langkah tambahan membuat baseline menghasilkan detail frekuensi tinggi yang
+lebih berkorelasi dengan GT, dan FGA tidak ikut naik.
+
+Dugaan penelitian ini, FGA belajar mengoreksi laten satu langkah dan membawa keluaran ke
+tingkat detail frekuensi tinggi yang ia pelajari dari rezim itu. Pada laten multi-langkah
+yang sudah lebih kaya detail, koreksi yang sama justru meredam sebagian detail yang benar.
+Dugaan ini belum diuji, misalnya dengan melatih FGA pada laten tiga langkah. Hasil tabel ini
+membatasi klaim perbaikan frekuensi tinggi pada rezim satu langkah, yaitu rezim tempat FGA
+dilatih dan rezim utama InvSR.
+
 ## 3.5 Analisis Domain Frekuensi
 
 Tabel 3.4 dan 3.5 menunjukkan pola yang sama pada kedua set ber-GT. Kenaikan FRC terbesar
@@ -403,9 +465,9 @@ pada skala tekstur sedang.
 
 ## 3.6 Ablasi Cakupan Integrasi: Parsial dan Penuh
 
-Tabel 3.8 merangkum metrik tempat masing-masing varian lebih unggul.
+Tabel 3.9 merangkum metrik tempat masing-masing varian lebih unggul.
 
-**Tabel 3.8** Varian yang lebih unggul per metrik
+**Tabel 3.9** Varian yang lebih unggul per metrik
 
 | Set | Parsial lebih unggul | Penuh lebih unggul |
 |---|---|---|
@@ -430,10 +492,10 @@ lebih besar. Varian parsial karena itu direkomendasikan sebagai konfigurasi utam
 Parameter `gain` mengalikan cabang residual FGA saat inferensi (output = base + gain ×
 delta). Nilai 0 melewati FGA sepenuhnya dan menghasilkan baseline yang identik, sedangkan
 nilai 1 adalah kondisi pelatihan. Satu checkpoint varian parsial dievaluasi pada RealSR-V3
-dengan lima nilai `gain` tanpa pelatihan ulang, dan hasilnya tercantum pada Tabel 3.9
+dengan lima nilai `gain` tanpa pelatihan ulang, dan hasilnya tercantum pada Tabel 3.10
 serta Gambar 3.8.
 
-**Tabel 3.9** Pengaruh `gain` pada varian parsial, RealSR-V3 (n = 100)
+**Tabel 3.10** Pengaruh `gain` pada varian parsial, RealSR-V3 (n = 100)
 
 | gain | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -469,9 +531,9 @@ Overhead diukur pada NVIDIA L40S dengan satu langkah sampling, color fix wavelet
 kali pemanasan, dan 20 kali pengulangan. GFLOPs decoder dihitung untuk laten 64 × 64
 (keluaran 512 × 512). Waktu dan memori per citra diukur pada satu citra ImageNet-Test
 (LR 128 × 128) dan satu citra RealSR-V3 (LR 250 × 350). Hasilnya tercantum pada
-Tabel 3.10.
+Tabel 3.11.
 
-**Tabel 3.10** Overhead komputasi FGA
+**Tabel 3.11** Overhead komputasi FGA
 
 | Ukuran | Baseline | Parsial | Penuh |
 |---|---:|---:|---:|
@@ -496,7 +558,7 @@ Biaya praktis terbesar adalah memori. Pada LR 250 × 350, memori puncak naik ham
 kali lipat, dari 6,8 GB menjadi 19,2 GB. Dalam pelaksanaan penelitian, inferensi varian
 penuh pada RealSR-V3 dan RealSet80 gagal di GPU L4 24 GB sehingga dijalankan di L40S
 48 GB, sedangkan varian parsial berjalan di L4. Pengukuran memori puncak satu citra pada
-Tabel 3.10 memberi angka yang hampir sama untuk kedua varian, jadi kegagalan itu belum
+Tabel 3.11 memberi angka yang hampir sama untuk kedua varian, jadi kegagalan itu belum
 dapat dijelaskan dari memori puncak saja.
 
 ## 3.9 Hasil Kualitatif
@@ -550,6 +612,12 @@ Untuk varian penuh, hipotesis hanya diterima sebagian. LPIPS-VGG dan FRC pita ti
 membaik, tetapi FRC-64 TOP25 tidak berbeda nyata dari baseline pada kedua set, dan
 LPIPS-ALEX tidak berbeda nyata pada RealSR-V3.
 
+Kedua vonis di atas berlaku untuk sampling satu langkah. Pada tiga dan lima langkah
+(Subbab 3.4.6), LPIPS kedua varian tetap membaik secara signifikan, tetapi FRC pita tinggi
+dan FRC-64 TOP25 berbalik menjadi lebih buruk daripada baseline. Pada rezim multi-langkah,
+hipotesis tidak diterima untuk komponen frekuensi tinggi, sedangkan komponen LPIPS-nya
+tetap diterima.
+
 Uji round-trip (Subbab 3.2) membatasi tafsiran hasil ini. Perbaikan tersebut tidak berasal
 dari decoder yang menjadi lebih baik secara umum, karena pada laten bersih semua varian
 FGA justru menurunkan kualitas. Perbaikan itu berasal dari kemampuan FGA mengoreksi galat
@@ -591,8 +659,10 @@ upsampler bawaan yang dibekukan.
 
 Beberapa keterbatasan perlu diperhatikan dalam membaca hasil bab ini.
 
-1. Seluruh hasil diperoleh pada sampling satu langkah. Analisis tiga dan lima langkah,
-   yang disebut sebagai analisis opsional pada Subbab 2.7, belum dilakukan.
+1. FGA hanya dilatih pada laten sampling satu langkah. Pada tiga dan lima langkah
+   (Subbab 3.4.6) checkpoint yang sama dipakai tanpa pelatihan ulang, dan perbaikan
+   frekuensi tinggi tidak bertahan. Analisis multi-langkah juga belum mencakup RealSet80,
+   panel kualitatif, maupun overhead.
 2. Setiap varian hanya dilatih dengan satu seed. Uji statistik di atas mencakup variasi
    antarcitra, tetapi tidak mencakup variasi antarrun pelatihan.
 3. Ablasi LPIPS mengubah dua setelan sekaligus, yaitu fungsi kerugian dan kriteria

@@ -63,6 +63,10 @@ Dari Tabel 1 dapat ditarik kesimpulan berikut:
 8. **Baseline mereproduksi paper InvSR** pada ImageNet-Test dan RealSet80 sampai
    digit terakhir yang dicetak. Pada RealSR-V3, metrik berreferensi baseline lebih
    rendah daripada paper (bagian [Reproduksi baseline](#reproduksi-baseline)).
+9. **Perbaikan frekuensi tinggi hanya berlaku pada 1 langkah.** Pada sampling 3 dan
+   5 langkah, PSNR, SSIM, dan LPIPS tetap membaik signifikan (ΔPSNR sampai +1,94 dB),
+   tetapi FRC pita tinggi dan FRC-64 TOP25 berbalik lebih buruk daripada baseline
+   (bagian [Sampling 3 dan 5 langkah](#sampling-3-dan-5-langkah)).
 
 ---
 
@@ -373,6 +377,69 @@ dengan biaya persepsi. `gain` −0,5 memperburuk semua metrik, termasuk CLIPIQA
 
 ---
 
+## Sampling 3 dan 5 langkah
+
+Checkpoint `v2.1m40` yang sama (dilatih pada laten 1 langkah) dijalankan dengan
+timestep bawaan InvSR: {200, 100, 50} untuk 3 langkah dan {250, 200, 150, 100, 50}
+untuk 5 langkah, color fix wavelet, pada ImageNet-Test dan RealSR-V3. Perintah ada di
+[`MODAL.md` §10h](MODAL.md); laporan lengkap di `out/stat_<Set>_s3.md` dan
+`out/stat_<Set>_s5.md`.
+
+**Cek baseline.** PSNR baseline ImageNet-Test 23,41 dB (3 langkah) dan 22,70 dB
+(5 langkah), sama dengan Tabel 1 paper InvSR.
+
+**Rerata absolut** (baseline / partial / full):
+
+| Set | Langkah | PSNR | LPIPS-ALEX | FRC tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
+|---|---|---|---|---|---|---|---|
+| ImageNet-Test | 1 | 24,14 / 25,40 / 25,45 | 0,252 / 0,238 / 0,240 | 0,188 / 0,206 / 0,197 | 0,222 / 0,231 / 0,219 | 0,709 / 0,643 / 0,660 | 72,29 / 72,39 / 71,44 |
+| | 3 | 23,41 / 24,86 / 25,18 | 0,265 / 0,244 / 0,242 | 0,214 / 0,202 / 0,192 | 0,258 / 0,226 / 0,214 | 0,685 / 0,631 / 0,652 | 70,71 / 71,92 / 70,84 |
+| | 5 | 22,70 / 24,14 / 24,64 | 0,284 / 0,256 / 0,250 | 0,236 / 0,200 / 0,188 | 0,284 / 0,220 / 0,210 | 0,673 / 0,625 / 0,655 | 69,85 / 71,78 / 71,00 |
+| RealSR-V3 | 1 | 22,61 / 23,10 / 22,82 | 0,307 / 0,301 / 0,306 | 0,145 / 0,159 / 0,153 | 0,161 / 0,171 / 0,159 | 0,689 / 0,654 / 0,663 | 68,03 / 69,49 / 68,92 |
+| | 3 | 22,22 / 22,82 / 22,67 | 0,307 / 0,301 / 0,307 | 0,150 / 0,154 / 0,147 | 0,174 / 0,168 / 0,154 | 0,669 / 0,642 / 0,663 | 66,81 / 68,68 / 68,54 |
+| | 5 | 21,81 / 22,41 / 22,40 | 0,316 / 0,305 / 0,311 | 0,161 / 0,151 / 0,143 | 0,194 / 0,166 / 0,150 | 0,654 / 0,633 / 0,665 | 65,38 / 67,57 / 68,23 |
+
+**Selisih terhadap baseline** (✓/✗ signifikan lebih baik/buruk, ≈ tidak berbeda nyata,
+q-BH < 0,05):
+
+| Set | Mode | Langkah | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC-AUC | FRC tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ImageNet-Test | partial | 1 | +1,26 dB ✓ | +0,029 ✓ | −4,3% ✓ | −5,4% ✓ | +4,9% ✓ | +9,7% ✓ | +4,2% ✓ | −9,3% ✗ | +0,1% ✓ |
+| | | 3 | +1,45 dB ✓ | +0,038 ✓ | −4,3% ✓ | −8,0% ✓ | +2,5% ✓ | −5,5% ✗ | −12,5% ✗ | −7,9% ✗ | +1,7% ✓ |
+| | | 5 | +1,45 dB ✓ | +0,043 ✓ | −4,9% ✓ | −10,1% ✓ | +0,2% ✓ | −15,4% ✗ | −22,4% ✗ | −7,2% ✗ | +2,8% ✓ |
+| | full | 1 | +1,31 dB ✓ | +0,034 ✓ | −5,5% ✓ | −4,5% ✓ | +5,3% ✓ | +4,7% ✓ | −1,5% ≈ | −7,0% ✗ | −1,2% ✗ |
+| | | 3 | +1,77 dB ✓ | +0,049 ✓ | −6,3% ✓ | −8,6% ✓ | +3,4% ✓ | −10,3% ✗ | −17,1% ✗ | −4,9% ✗ | +0,2% ≈ |
+| | | 5 | +1,94 dB ✓ | +0,059 ✓ | −7,3% ✓ | −12,0% ✓ | +1,2% ✓ | −20,1% ✗ | −25,9% ✗ | −2,7% ✗ | +1,7% ✓ |
+| RealSR-V3 | partial | 1 | +0,49 dB ✓ | +0,019 ✓ | −3,1% ✓ | −1,9% ✓ | +3,4% ✓ | +9,7% ✓ | +6,1% ✓ | −5,0% ✗ | +2,1% ✓ |
+| | | 3 | +0,60 dB ✓ | +0,026 ✓ | −3,3% ✓ | −1,9% ✓ | +2,9% ✓ | +3,0% ✓ | −3,5% ≈ | −4,0% ✗ | +2,8% ✓ |
+| | | 5 | +0,60 dB ✓ | +0,030 ✓ | −3,8% ✓ | −3,5% ✓ | +1,7% ✓ | −6,1% ≈ | −14,6% ✗ | −3,3% ✗ | +3,3% ✓ |
+| | full | 1 | +0,22 dB ✓ | +0,018 ✓ | −3,5% ✓ | −0,2% ≈ | +3,7% ✓ | +5,5% ✓ | −1,1% ≈ | −3,7% ✗ | +1,3% ✓ |
+| | | 3 | +0,45 dB ✓ | +0,030 ✓ | −4,2% ✓ | +0,2% ≈ | +3,7% ✓ | −1,6% ≈ | −11,5% ✗ | −0,9% ≈ | +2,6% ✓ |
+| | | 5 | +0,59 dB ✓ | +0,040 ✓ | −5,2% ✓ | −1,8% ✓ | +2,7% ✓ | −11,5% ✗ | −22,8% ✗ | +1,6% ≈ | +4,4% ✓ |
+
+Keluarga BH baris 1 langkah mencakup varian `nolp` (m = 48); baris 3 dan 5 langkah
+hanya `partial` dan `full` (m = 24).
+
+**Temuan:**
+
+1. **Fidelitas piksel dan LPIPS bertahan, bahkan membesar.** Baseline ImageNet-Test
+   kehilangan sekitar 0,7 dB per tambahan langkah, FGA kehilangan lebih sedikit. ΔPSNR
+   `full` naik dari +1,31 ke +1,94 dB, ΔLPIPS-ALEX dari −4,5% ke −12,0%.
+2. **Frekuensi tinggi berbalik.** FRC tinggi dan FRC-64 TOP25 baseline naik bersama
+   jumlah langkah (ImageNet-Test TOP25 0,222 → 0,258 → 0,284), sedangkan FGA tetap di
+   kisaran yang sama (`partial` sekitar 0,22). Pada 5 langkah FGA kalah signifikan
+   (win rate TOP25 12–15% pada ImageNet-Test).
+3. **MUSIQ ikut naik**, dan penurunan CLIPIQA mengecil; pada `full` RealSR-V3 3 dan
+   5 langkah CLIPIQA tidak berbeda nyata dari baseline.
+4. **Dugaan:** FGA belajar mengoreksi laten 1 langkah dan menarik keluaran ke tingkat
+   detail frekuensi tinggi rezim itu. Pada laten multi-langkah yang lebih kaya detail,
+   koreksi yang sama meredam sebagian detail yang benar. Belum diuji (misalnya training
+   pada laten 3 langkah).
+
+Klaim perbaikan frekuensi tinggi karena itu terbatas pada sampling 1 langkah.
+
+---
+
 ## Overhead komputasi
 
 Diukur pada NVIDIA L40S, 1 langkah, color fix wavelet, 3 pemanasan dan 20 ulangan
@@ -453,9 +520,10 @@ jika set validasinya sama (`cache`, `cache_mix`, atau `cache_mix40k`).
 
 ## Batasan
 
-**Hanya satu rezim sampling.** Seluruh hasil diperoleh pada `num_steps = 1`.
-Proposal (Subbab 2.7) menyebut 3 dan 5 langkah sebagai analisis opsional yang
-dijalankan jika sumber daya memungkinkan, dan keduanya belum dijalankan.
+**FGA dilatih pada satu rezim sampling.** Laten training berasal dari `num_steps = 1`.
+Pada 3 dan 5 langkah checkpoint yang sama dipakai tanpa training ulang, dan perbaikan
+frekuensi tinggi tidak bertahan (bagian [Sampling 3 dan 5 langkah](#sampling-3-dan-5-langkah)).
+Evaluasi multi-langkah juga belum mencakup RealSet80, panel kualitatif, dan overhead.
 
 **Overhead diukur pada satu GPU dan dua citra.** Angka di bagian
 [Overhead](#overhead-komputasi) berasal dari L40S dengan satu citra per ukuran LR.

@@ -391,7 +391,7 @@ The CLI wins over the YAML, so one config serves baseline and both variants.
 | `gain` sweep −0.5 / 0.5 / 1.5 | `partial` | done — RealSR-V3 (`out/stat_RealSR-V3_gain.md`) |
 | VAE round-trip, DIV2K | all | done — `out/roundtrip_DIV2K/` |
 | Overhead (GFLOPs, latency, peak VRAM) | all | done — L40S (`out/overhead_v2.1m40/overhead.md`) |
-| Sampling steps 3 / 5 (H2) | all | **not yet run** (PLAN O.1) |
+| Sampling steps 3 / 5 (H2) | `none`, `partial`, `full` | done — ImageNet-Test and RealSR-V3, 1-step checkpoints reused; HF gain does not carry over (`out/stat_<Set>_s3.md`, `_s5.md`; `RESULTS.md` §Sampling 3 dan 5 langkah) |
 | Second training seed | `partial`, `full` | **not yet run** (PLAN O.2) |
 
 Evaluation sets: ImageNet-Test (3,000), RealSR-V3 (100), RealSet80 (80). Use
