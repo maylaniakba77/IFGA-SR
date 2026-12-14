@@ -30,6 +30,7 @@ berjalan di GPU adalah [`modal_train.py`](modal_train.py).
 - [10f. Overhead dan round-trip VAE](#10f-overhead-dan-round-trip-vae)
 - [10g. Kurva FRC dan grafik Bab III](#10g-kurva-frc-dan-grafik-bab-iii)
 - [10h. Sampling 3 dan 5 langkah (PLAN O.1)](#10h-sampling-3-dan-5-langkah-plan-o1)
+- [10i. Seed training kedua (PLAN O.2)](#10i-seed-training-kedua-plan-o2)
 - [11. Mengambil hasil](#11-mengambil-hasil)
 - [12. Troubleshooting](#12-troubleshooting)
 - [13. Checklist](#13-checklist)
@@ -1249,6 +1250,134 @@ python scripts/stat_tests.py --base out/metrics_RealSR-V3_baseline_s3_wavelet.cs
 ```bash
 python scripts/stat_tests.py --base out/metrics_RealSR-V3_baseline_s5_wavelet.csv --cond out/metrics_RealSR-V3_partial_v2.1m40_s5_wavelet.csv out/metrics_RealSR-V3_full_v2.1m40_s5_wavelet.csv --labels partial full --out out/stat_RealSR-V3_s5
 ```
+
+---
+
+## 10i. Seed training kedua (PLAN O.2)
+
+Mengukur variasi antar-run training. Resep identik dengan `v2.1m40` (cocok dengan
+`experiments/fga_<mode>_v2.1m40/config.json`); yang berbeda hanya `--seed 2026`
+(run pertama memakai default 123456) dan tag `v2.1m40seed2`, jadi checkpoint lama tidak tertimpa.
+Split validasi ditentukan oleh nama scene, bukan seed, sehingga kedua run memilih
+checkpoint pada 20 scene yang sama. Seed memengaruhi inisialisasi bobot, urutan data,
+dan posisi crop.
+
+Evaluasi cukup 1 langkah. ImageNet-Test dan RealSR-V3 wajib; RealSet80 opsional.
+Perkiraan biaya: 2 × ~2 jam L4 training plus ~1-2 jam inferensi dan metrik.
+
+### 1. Training (2 run, paralel)
+
+```bash
+modal run --detach modal_train.py::train --mode partial --data-tag mix40k --tag v2.1m40seed2 --w-pixel 0.1 --w-freq 2.0 --w-lpips 2.0 --lpips-net vgg --freq-cutoff 0.5 --val-scenes 20 --seed 2026
+```
+```bash
+modal run --detach modal_train.py::train --mode full --data-tag mix40k --tag v2.1m40seed2 --w-pixel 0.1 --w-freq 2.0 --w-lpips 2.0 --lpips-net vgg --freq-cutoff 0.5 --val-scenes 20 --seed 2026
+```
+
+Tunggu keduanya selesai (`modal app list`) sebelum langkah 2.
+
+### 2. Inferensi 1 langkah
+
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode partial --tag v2.1m40seed2 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset ImageNet-Test --fga-mode full --tag v2.1m40seed2 --color-fix wavelet
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode partial --tag v2.1m40seed2 --color-fix wavelet
+```
+```bash
+$env:IFGA_GPU="L40S"; modal run --detach modal_train.py::infer_testset --testset RealSR-V3 --fga-mode full --tag v2.1m40seed2 --color-fix wavelet; Remove-Item Env:IFGA_GPU
+```
+
+Opsional, RealSet80 (tanpa color fix):
+
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSet80 --fga-mode partial --tag v2.1m40seed2
+```
+```bash
+modal run --detach modal_train.py::infer_testset --testset RealSet80 --fga-mode full --tag v2.1m40seed2
+```
+
+Tunggu semua inferensi selesai sebelum langkah 3, karena `metrics` gagal jika folder
+keluaran belum terisi.
+
+### 3. Metrik
+
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_partial_v2.1m40seed2_s1_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name ImageNet-Test_full_v2.1m40seed2_s1_wavelet --testset ImageNet-Test
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_partial_v2.1m40seed2_s1_wavelet --testset RealSR-V3
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSR-V3_full_v2.1m40seed2_s1_wavelet --testset RealSR-V3
+```
+
+Opsional, RealSet80:
+
+```bash
+modal run --detach modal_train.py::metrics --name RealSet80_partial_v2.1m40seed2_s1 --testset RealSet80
+```
+```bash
+modal run --detach modal_train.py::metrics --name RealSet80_full_v2.1m40seed2_s1 --testset RealSet80
+```
+
+### 4. Unduh CSV
+
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_partial_v2.1m40seed2_s1_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_ImageNet-Test_full_v2.1m40seed2_s1_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_partial_v2.1m40seed2_s1_wavelet.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSR-V3_full_v2.1m40seed2_s1_wavelet.csv ./out/ --force
+```
+
+Opsional, RealSet80:
+
+```bash
+modal volume get ifga-sr /out/metrics_RealSet80_partial_v2.1m40seed2_s1.csv ./out/ --force
+```
+```bash
+modal volume get ifga-sr /out/metrics_RealSet80_full_v2.1m40seed2_s1.csv ./out/ --force
+```
+
+### 5. Uji statistik (lokal)
+
+Pertama, kedua seed terhadap baseline, untuk melihat apakah vonis per metrik sama:
+
+```bash
+python scripts/stat_tests.py --base out/metrics_ImageNet-Test_baseline_s1_wavelet.csv --cond out/metrics_ImageNet-Test_partial_v2.1m40_s1_wavelet.csv out/metrics_ImageNet-Test_partial_v2.1m40seed2_s1_wavelet.csv out/metrics_ImageNet-Test_full_v2.1m40_s1_wavelet.csv out/metrics_ImageNet-Test_full_v2.1m40seed2_s1_wavelet.csv --labels partial_seed1 partial_seed2 full_seed1 full_seed2 --out out/stat_ImageNet-Test_seed
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_RealSR-V3_baseline_s1_wavelet.csv --cond out/metrics_RealSR-V3_partial_v2.1m40_s1_wavelet.csv out/metrics_RealSR-V3_partial_v2.1m40seed2_s1_wavelet.csv out/metrics_RealSR-V3_full_v2.1m40_s1_wavelet.csv out/metrics_RealSR-V3_full_v2.1m40seed2_s1_wavelet.csv --labels partial_seed1 partial_seed2 full_seed1 full_seed2 --out out/stat_RealSR-V3_seed
+```
+
+Kedua, seed 2 terhadap seed 1 langsung, untuk mengukur besar selisih antar-run:
+
+```bash
+python scripts/stat_tests.py --base out/metrics_ImageNet-Test_partial_v2.1m40_s1_wavelet.csv --cond out/metrics_ImageNet-Test_partial_v2.1m40seed2_s1_wavelet.csv --labels partial_seed2 --out out/stat_ImageNet-Test_partial_seed2vs1
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_ImageNet-Test_full_v2.1m40_s1_wavelet.csv --cond out/metrics_ImageNet-Test_full_v2.1m40seed2_s1_wavelet.csv --labels full_seed2 --out out/stat_ImageNet-Test_full_seed2vs1
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_RealSR-V3_partial_v2.1m40_s1_wavelet.csv --cond out/metrics_RealSR-V3_partial_v2.1m40seed2_s1_wavelet.csv --labels partial_seed2 --out out/stat_RealSR-V3_partial_seed2vs1
+```
+```bash
+python scripts/stat_tests.py --base out/metrics_RealSR-V3_full_v2.1m40_s1_wavelet.csv --cond out/metrics_RealSR-V3_full_v2.1m40seed2_s1_wavelet.csv --labels full_seed2 --out out/stat_RealSR-V3_full_seed2vs1
+```
+
+Setelah selesai, push CSV dan file `out/stat_*seed*`.
 
 ---
 
