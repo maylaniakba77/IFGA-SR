@@ -23,9 +23,11 @@ penelitian ini adalah sebagai berikut.
    varian parsial memperbaiki FRC-64 TOP25 sebesar 4,2% pada ImageNet-Test dan 6,1% pada
    RealSR-V3, FRC pita tinggi sebesar 9,7% pada kedua set, LPIPS-VGG sebesar 4,3% dan
    3,1%, serta LPIPS-ALEX sebesar 5,4% dan 1,9%. Seluruh perbaikan itu signifikan setelah
-   koreksi uji ganda. PSNR ikut naik 1,26 dB dan 0,49 dB. Untuk varian penuh, hipotesis
-   hanya diterima sebagian, karena FRC-64 TOP25 tidak berbeda nyata dari baseline pada
-   kedua set. Vonis ini berlaku untuk sampling satu langkah, yaitu rezim tempat FGA
+   koreksi uji ganda. PSNR ikut naik 1,26 dB dan 0,49 dB. Vonis tersebut tidak berubah
+   ketika pelatihan diulang dengan seed kedua, tetapi perbaikan FRC-64 TOP25 turun menjadi
+   0,9% dan 4,9%, sehingga besar efek pada pita tertinggi bergantung pada run pelatihan.
+   Untuk varian penuh, hipotesis hanya diterima sebagian, karena FRC-64 TOP25 tidak
+   membaik secara berarti pada kedua set dan kedua seed (|dz| paling besar 0,05). Vonis ini berlaku untuk sampling satu langkah, yaitu rezim tempat FGA
    dilatih. Pada tiga dan lima langkah, PSNR dan LPIPS kedua varian tetap membaik
    signifikan (PSNR varian penuh sampai +1,94 dB pada ImageNet-Test), tetapi FRC pita
    tinggi dan FRC-64 TOP25 berbalik lebih buruk daripada baseline. Bagian hipotesis yang
@@ -63,8 +65,10 @@ lanjutan disarankan sebagai berikut.
    hilang. Pelatihan semacam itu dapat menguji dugaan bahwa FGA menarik keluaran ke
    tingkat detail rezim pelatihannya.
 
-2. Pelatihan dengan beberapa seed diperlukan agar variasi antarrun pelatihan dapat
-   diukur, karena uji statistik pada penelitian ini hanya mencakup variasi antarcitra.
+2. Pelatihan perlu diulang dengan lebih banyak seed, misalnya lima, agar sebaran efek
+   antarrun dapat ditaksir. Penelitian ini baru memakai dua seed, yang cukup untuk
+   menunjukkan bahwa arah perbaikan stabil, tetapi besar efek FRC-64 TOP25 berubah cukup
+   jauh di antara keduanya.
 
 3. Studi pengguna perlu dilakukan untuk menentukan apakah keluaran FGA, yang lebih setia
    pada ground truth tetapi dinilai lebih rendah oleh CLIPIQA, lebih disukai pengamat
@@ -77,7 +81,9 @@ lanjutan disarankan sebagai berikut.
 5. Varian penuh perlu diteliti lebih lanjut dalam dua hal. Pertama, penyebab takik
    periode 8 piksel pada kurva FRC-nya perlu diperiksa, misalnya dengan analisis spektrum
    selisih keluaran terhadap baseline. Kedua, varian ini perlu dilatih lebih lama, karena
-   LPIPS validasinya masih menurun pada iterasi terakhir.
+   LPIPS validasinya masih menurun pada iterasi terakhir run seed pertama. Pada run seed
+   kedua LPIPS validasinya sudah mendatar, sehingga manfaat pelatihan yang lebih lama
+   belum pasti.
 
 6. Kebutuhan memori FGA perlu ditekan sebelum modul dipakai pada citra berukuran besar,
    misalnya dengan menjalankan FGA dalam presisi yang lebih rendah secara stabil atau

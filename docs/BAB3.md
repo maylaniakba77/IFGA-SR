@@ -150,7 +150,7 @@ akhirnya tercantum pada Tabel 3.3.
 | Optimizer | AdamW, lr 1 × 10⁻⁴, weight decay 0,01, warmup 500 iterasi, cosine decay |
 | Presisi | bf16 mixed precision, bobot dan loss dalam float32 |
 | Pemilihan checkpoint | LPIPS validasi terendah (parsial: iterasi 8.500; penuh: iterasi 10.000) |
-| Seed | 123456 |
+| Seed | 123456 (run ulang dengan seed 2026 pada Subbab 3.4.7) |
 | GPU | NVIDIA L4 24 GB (Modal) |
 
 Fungsi kerugian ini berbeda dari rancangan awal pada Subbab 2.5.2, yang hanya memuat
@@ -175,7 +175,9 @@ berfluktuasi karena batch efektifnya kecil, tetapi metrik validasi bergerak stab
 validasi varian parsial melandai setelah sekitar iterasi 7.500 dan mencapai titik
 terendah pada iterasi 8.500, sedangkan LPIPS varian penuh masih turun sampai iterasi
 terakhir. Varian penuh dengan demikian mungkin masih dapat membaik jika dilatih lebih
-lama. Varian tanpa LPIPS mencapai PSNR validasi lebih tinggi dan rasio energi Laplacian
+lama. Pada run ulang dengan seed kedua (Subbab 3.4.7), LPIPS validasi varian penuh sudah
+mendatar di 0,2635 pada iterasi 9.500 dan 10.000, sehingga dugaan ini belum dapat
+dipastikan. Varian tanpa LPIPS mencapai PSNR validasi lebih tinggi dan rasio energi Laplacian
 lebih rendah, yang menandakan keluaran lebih halus (Subbab 3.4.5).
 
 ### 3.3.2 Kalibrasi Resep
@@ -248,7 +250,8 @@ q-BH < 0,0001.
 Pada ImageNet-Test, kedua varian memperbaiki semua metrik berreferensi dengan efek besar.
 PSNR naik sekitar 1,3 dB dan LPIPS-VGG turun 4 sampai 6%, dengan win rate di atas 90%.
 Pada pita frekuensi tertinggi (FRC-64 TOP25), hanya varian parsial yang membaik, dan
-efeknya kecil (dz 0,18). Karena n = 3.000, efek yang sangat kecil pun lolos uji
+efeknya kecil (dz 0,18). Ketika pelatihan diulang dengan seed lain, efek ini mengecil
+menjadi +0,9% dengan dz 0,04 (Subbab 3.4.7). Karena n = 3.000, efek yang sangat kecil pun lolos uji
 signifikansi, misalnya kenaikan MUSIQ varian parsial sebesar 0,1% dengan dz 0,06. Besar
 perubahan pada set ini karena itu dibaca dari dz dan Δ, sedangkan nilai p hanya
 menunjukkan bahwa arahnya bukan kebetulan.
@@ -281,7 +284,8 @@ dan LPIPS-VGG antara 79 dan 97%. Besarnya memang lebih kecil daripada ImageNet-T
 (PSNR varian parsial +0,49 dB lawan +1,26 dB), dan penurunan ini wajar untuk data di luar
 distribusi pelatihan. Pada set ini, varian parsial lebih unggul daripada varian penuh di
 hampir semua metrik berreferensi, dan sekali lagi hanya varian parsial yang memperbaiki
-FRC-64 TOP25.
+FRC-64 TOP25. Perbaikan ini tetap ada pada seed kedua, walaupun turun menjadi +4,9%
+(Subbab 3.4.7).
 
 ### 3.4.4 RealSet80
 
@@ -418,6 +422,71 @@ Dugaan ini belum diuji, misalnya dengan melatih FGA pada laten tiga langkah. Has
 membatasi klaim perbaikan frekuensi tinggi pada rezim satu langkah, yaitu rezim tempat FGA
 dilatih dan rezim utama InvSR.
 
+### 3.4.7 Variasi Antar-Seed Pelatihan
+
+Setiap varian pada Subbab 3.4.2 sampai 3.4.6 berasal dari satu run pelatihan dengan seed
+123456. Uji Wilcoxon pada subbab-subbab itu hanya mencakup variasi antarcitra, sehingga
+belum terlihat apakah selisih yang dilaporkan tetap muncul jika pelatihan diulang. Kedua
+varian karena itu dilatih sekali lagi dengan seed 2026. Konfigurasi run kedua sama dengan
+Tabel 3.3 kecuali seed dan folder keluaran. Kedua puluh scene validasinya juga sama, karena
+scene itu dipilih berdasarkan nama, bukan seed. Checkpoint terbaik menurut LPIPS validasi
+jatuh pada iterasi yang berdekatan, yaitu 8.500 dan 10.000 untuk varian parsial serta
+10.000 dan 9.500 untuk varian penuh. LPIPS validasinya baru berbeda di digit keempat
+(0,2750 dan 0,2760 untuk varian parsial, 0,2634 dan 0,2635 untuk varian penuh). Kedua run
+dievaluasi dengan sampling satu langkah pada ImageNet-Test dan RealSR-V3, dan hasilnya
+tercantum pada Tabel 3.9.
+
+**Tabel 3.9** Δ terhadap baseline untuk dua seed pelatihan, sampling satu langkah
+
+| Set | Varian | Seed | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC pita tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-Test | Parsial | 1 | +1,26 dB | +0,029 | −4,3% | −5,4% | +9,7% | +4,2% | −9,3% | +0,1% |
+| | | 2 | +1,26 dB | +0,029 | −4,2% | −5,3% | +7,0% | +0,9% | −7,9% | +0,3% |
+| | Penuh | 1 | +1,31 dB | +0,034 | −5,5% | −4,5% | +4,7% | −1,5% ≈ | −7,0% | −1,2% |
+| | | 2 | +1,43 dB | +0,036 | −5,6% | −4,7% | +6,2% | −0,1%¹ | −7,7% | −1,2% |
+| RealSR-V3 | Parsial | 1 | +0,49 dB | +0,019 | −3,1% | −1,9% | +9,7% | +6,1% | −5,0% | +2,1% |
+| | | 2 | +0,50 dB | +0,020 | −3,0% | −1,8% | +8,8% | +4,9% | −3,7% | +1,9% |
+| | Penuh | 1 | +0,22 dB | +0,018 | −3,5% | −0,2% ≈ | +5,5% | −1,1% ≈ | −3,7% | +1,3% |
+| | | 2 | +0,29 dB | +0,020 | −3,7% | −0,4% ≈ | +7,5% | +0,0%² | −3,8% | +1,1% ≈ |
+
+Keterangan: seed 1 adalah 123456 (Tabel 3.4 dan 3.5), seed 2 adalah 2026. Semua sel
+signifikan menurut q-BH < 0,05 kecuali yang bertanda ≈. Keluarga uji BH memuat keempat run
+pada set yang sama (m = 48). ¹ Signifikan lebih buruk (q-BH 0,011) dengan dz 0,00.
+² Signifikan lebih baik (q-BH 0,045) dengan dz 0,00. Sumber: `out/stat_<Set>_seed.md`.
+
+Vonis terhadap baseline hampir seluruhnya sama pada kedua seed. PSNR, SSIM, LPIPS-VGG, dan
+FRC pita tinggi membaik secara signifikan pada keempat run di kedua set, sedangkan CLIPIQA
+turun pada keempat run itu. LPIPS-ALEX varian penuh di RealSR-V3 tetap tidak berbeda nyata
+pada kedua seed. Di luar FRC-64 TOP25, vonis hanya berubah pada MUSIQ varian penuh di
+RealSR-V3, yang signifikan pada seed pertama (+1,3%) dan tidak berbeda nyata pada seed
+kedua (+1,1%).
+
+Besar selisih antar-seed juga diuji langsung dengan membandingkan run seed kedua terhadap
+run seed pertama secara berpasangan (`out/stat_<Set>_<varian>_seed2vs1.md`). Pada
+ImageNet-Test hampir semua selisih itu signifikan karena n = 3.000, sehingga ukurannya
+lebih bermakna jika dibandingkan dengan efek FGA. Untuk PSNR, SSIM, dan kedua LPIPS,
+selisih antar-seed pada ImageNet-Test paling besar 9% dari efek FGA. Pada RealSR-V3
+selisih itu di bawah 15%, kecuali PSNR varian penuh (31%, yaitu +0,22 dB lawan +0,29 dB)
+dan LPIPS-ALEX varian penuh yang efeknya sendiri tidak berbeda nyata. Selisih antar-seed
+FRC pita tinggi lebih besar, yaitu 9 sampai 35% dari efeknya. Arah perbaikan FRC pita
+tinggi dengan demikian stabil, tetapi besarnya lebih tepat dibaca sebagai kisaran,
+misalnya +7,0 sampai +9,7% untuk varian parsial pada ImageNet-Test.
+
+FRC-64 TOP25 adalah metrik yang paling peka terhadap seed. Pada varian parsial, arah
+perbaikannya sama pada kedua seed, tetapi besarnya turun dari +4,2% menjadi +0,9% pada
+ImageNet-Test (dz 0,18 menjadi 0,04) dan dari +6,1% menjadi +4,9% pada RealSR-V3. Pada
+varian penuh, Δ kedua seed berada di sekitar nol. Vonis seed kedua memang berbeda dari
+seed pertama, yaitu lebih buruk pada ImageNet-Test dan lebih baik pada RealSR-V3, tetapi
+dz keduanya 0,00. Perbedaan vonis itu muncul karena Wilcoxon menangkap pergeseran kecil
+pada median selisih, bukan karena efeknya berarti. Perbaikan FRC-64 TOP25 oleh varian
+parsial karena itu bertahan dari sisi arah, sedangkan besarnya bergantung pada run
+pelatihan.
+
+Urutan kedua varian juga sebagian besar stabil. Varian parsial unggul pada FRC pita
+tinggi, FRC-64 TOP25, LPIPS-ALEX, dan MUSIQ di kedua set pada kedua seed, sedangkan varian
+penuh unggul pada LPIPS-VGG, FRC-AUC, serta FRC pita rendah dan menengah. Urutan FRC-64 AUC
+pada kedua set, serta SSIM dan CLIPIQA pada RealSR-V3, bergantian antar-seed.
+
 ## 3.5 Analisis Domain Frekuensi
 
 Tabel 3.4 dan 3.5 menunjukkan pola yang sama pada kedua set ber-GT. Kenaikan FRC terbesar
@@ -465,21 +534,26 @@ pada skala tekstur sedang.
 
 ## 3.6 Ablasi Cakupan Integrasi: Parsial dan Penuh
 
-Tabel 3.9 merangkum metrik tempat masing-masing varian lebih unggul.
+Tabel 3.10 merangkum metrik tempat masing-masing varian lebih unggul.
 
-**Tabel 3.9** Varian yang lebih unggul per metrik
+**Tabel 3.10** Varian yang lebih unggul per metrik
 
 | Set | Parsial lebih unggul | Penuh lebih unggul |
 |---|---|---|
-| ImageNet-Test | LPIPS-ALEX, FRC-64 AUC dan TOP25, FRC tinggi, MUSIQ | PSNR, SSIM, LPIPS-VGG, FRC-AUC, FRC rendah dan menengah, CLIPIQA (turun lebih sedikit) |
-| RealSR-V3 | PSNR, SSIM, LPIPS-ALEX, FRC-64 AUC dan TOP25, FRC tinggi, MUSIQ | LPIPS-VGG, FRC-AUC, FRC rendah dan menengah, CLIPIQA (turun lebih sedikit) |
+| ImageNet-Test | LPIPS-ALEX, FRC-64 AUC\*, FRC-64 TOP25, FRC tinggi, MUSIQ | PSNR, SSIM, LPIPS-VGG, FRC-AUC, FRC rendah dan menengah, CLIPIQA (turun lebih sedikit) |
+| RealSR-V3 | PSNR, SSIM\*, LPIPS-ALEX, FRC-64 AUC\*, FRC-64 TOP25, FRC tinggi, MUSIQ | LPIPS-VGG, FRC-AUC, FRC rendah dan menengah, CLIPIQA\* (turun lebih sedikit) |
 | RealSet80 | MUSIQ | CLIPIQA, MANIQA (turun lebih sedikit) |
+
+Keterangan: urutan berdasarkan run seed 123456. Metrik bertanda \* bertukar urutan pada
+run seed 2026, sedangkan urutan metrik lain sama pada kedua seed (Subbab 3.4.7). RealSet80
+hanya dievaluasi dengan seed 123456.
 
 Tidak ada varian yang unggul di semua metrik. Varian penuh sedikit lebih baik pada pita
 rendah dan menengah, yang masuk akal karena modulnya juga bekerja pada resolusi fitur
 yang lebih kasar. Namun, pada sasaran utama penelitian, yaitu detail frekuensi tinggi,
 varian parsial lebih unggul di kedua set ber-GT. Varian parsial juga lebih baik pada data
-kamera nyata RealSR-V3, dengan PSNR +0,49 dB lawan +0,22 dB.
+kamera nyata RealSR-V3, dengan PSNR +0,49 dB lawan +0,22 dB (+0,50 dB lawan +0,29 dB
+pada seed kedua).
 
 Biaya kedua varian juga berbeda. Varian penuh memakai sekitar empat kali parameter FGA,
 lebih lambat (Subbab 3.8), dan meninggalkan takik periode 8 piksel pada kurva FRC. Hasil
@@ -492,10 +566,10 @@ lebih besar. Varian parsial karena itu direkomendasikan sebagai konfigurasi utam
 Parameter `gain` mengalikan cabang residual FGA saat inferensi (output = base + gain ×
 delta). Nilai 0 melewati FGA sepenuhnya dan menghasilkan baseline yang identik, sedangkan
 nilai 1 adalah kondisi pelatihan. Satu checkpoint varian parsial dievaluasi pada RealSR-V3
-dengan lima nilai `gain` tanpa pelatihan ulang, dan hasilnya tercantum pada Tabel 3.10
+dengan lima nilai `gain` tanpa pelatihan ulang, dan hasilnya tercantum pada Tabel 3.11
 serta Gambar 3.8.
 
-**Tabel 3.10** Pengaruh `gain` pada varian parsial, RealSR-V3 (n = 100)
+**Tabel 3.11** Pengaruh `gain` pada varian parsial, RealSR-V3 (n = 100)
 
 | gain | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -531,9 +605,9 @@ Overhead diukur pada NVIDIA L40S dengan satu langkah sampling, color fix wavelet
 kali pemanasan, dan 20 kali pengulangan. GFLOPs decoder dihitung untuk laten 64 × 64
 (keluaran 512 × 512). Waktu dan memori per citra diukur pada satu citra ImageNet-Test
 (LR 128 × 128) dan satu citra RealSR-V3 (LR 250 × 350). Hasilnya tercantum pada
-Tabel 3.11.
+Tabel 3.12.
 
-**Tabel 3.11** Overhead komputasi FGA
+**Tabel 3.12** Overhead komputasi FGA
 
 | Ukuran | Baseline | Parsial | Penuh |
 |---|---:|---:|---:|
@@ -558,7 +632,7 @@ Biaya praktis terbesar adalah memori. Pada LR 250 × 350, memori puncak naik ham
 kali lipat, dari 6,8 GB menjadi 19,2 GB. Dalam pelaksanaan penelitian, inferensi varian
 penuh pada RealSR-V3 dan RealSet80 gagal di GPU L4 24 GB sehingga dijalankan di L40S
 48 GB, sedangkan varian parsial berjalan di L4. Pengukuran memori puncak satu citra pada
-Tabel 3.11 memberi angka yang hampir sama untuk kedua varian, jadi kegagalan itu belum
+Tabel 3.12 memberi angka yang hampir sama untuk kedua varian, jadi kegagalan itu belum
 dapat dijelaskan dari memori puncak saja.
 
 ## 3.9 Hasil Kualitatif
@@ -606,11 +680,15 @@ kedua set ber-GT, varian parsial memperbaiki FRC-64 TOP25 (+4,2% dan +6,1%), FRC
 tinggi (+9,7% pada keduanya), LPIPS-VGG (−4,3% dan −3,1%), dan LPIPS-ALEX (−5,4% dan
 −1,9%). Semua perbaikan itu signifikan setelah koreksi uji ganda. Efek pada FRC-64 TOP25
 tergolong kecil (dz 0,18 dan 0,30), sedangkan efek pada LPIPS-VGG dan FRC pita lainnya
-tergolong besar.
+tergolong besar. Ketika pelatihan diulang dengan seed lain (Subbab 3.4.7), semua perbaikan
+itu tetap signifikan. Hanya besar efek FRC-64 TOP25 yang turun cukup jauh, yaitu menjadi
++0,9% dan +4,9%, sehingga bagian hipotesis pada pita tertinggi diterima dari sisi arah,
+tetapi besarnya bergantung pada run pelatihan.
 
 Untuk varian penuh, hipotesis hanya diterima sebagian. LPIPS-VGG dan FRC pita tinggi
 membaik, tetapi FRC-64 TOP25 tidak berbeda nyata dari baseline pada kedua set, dan
-LPIPS-ALEX tidak berbeda nyata pada RealSR-V3.
+LPIPS-ALEX tidak berbeda nyata pada RealSR-V3. Pada seed kedua, Δ FRC-64 TOP25 varian penuh
+juga berada di sekitar nol (dz 0,00 pada kedua set).
 
 Kedua vonis di atas berlaku untuk sampling satu langkah. Pada tiga dan lima langkah
 (Subbab 3.4.6), LPIPS kedua varian tetap membaik secara signifikan, tetapi FRC pita tinggi
@@ -663,8 +741,11 @@ Beberapa keterbatasan perlu diperhatikan dalam membaca hasil bab ini.
    (Subbab 3.4.6) checkpoint yang sama dipakai tanpa pelatihan ulang, dan perbaikan
    frekuensi tinggi tidak bertahan. Analisis multi-langkah juga belum mencakup RealSet80,
    panel kualitatif, maupun overhead.
-2. Setiap varian hanya dilatih dengan satu seed. Uji statistik di atas mencakup variasi
-   antarcitra, tetapi tidak mencakup variasi antarrun pelatihan.
+2. Variasi antarrun pelatihan hanya diukur dengan dua seed (Subbab 3.4.7). Dua seed cukup
+   untuk menunjukkan bahwa arah perbaikan stabil, tetapi belum cukup untuk menaksir
+   sebaran efek antarrun, misalnya simpangan baku antarseed. Run seed kedua juga hanya
+   dievaluasi pada sampling satu langkah di ImageNet-Test dan RealSR-V3. RealSet80,
+   sampling multi-langkah, ablasi LPIPS, dan sweep `gain` hanya memakai seed 123456.
 3. Ablasi LPIPS mengubah dua setelan sekaligus, yaitu fungsi kerugian dan kriteria
    pemilihan checkpoint, sehingga efek masing-masing tidak dapat dipisahkan.
 4. Angka absolut RealSR-V3 lebih rendah daripada paper InvSR, dan penyebabnya belum

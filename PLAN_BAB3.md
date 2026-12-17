@@ -41,13 +41,13 @@ Legenda: ✅ selesai · ⚠️ sebagian · ❌ belum · 🧑 dikerjakan kamu · 
 
 ### Fase 3: Penulisan
 - [x] 3.1 Perbarui `RESULTS.md` dengan semua hasil Fase 1–2 (ringkasan 8 poin, FRC-64, kurva FRC dan takik 8 px, reproduksi baseline, ablasi LPIPS, sweep `gain`, overhead, round-trip DIV2K, panel, kalibrasi, batasan baru)
-- [x] 3.2 Tulis draf Bab III (subbab 3.1–3.10) → `docs/BAB3.md` (draf pertama, 11 tabel setelah O.1, 10 gambar; poin konfirmasi penulis di komentar awal berkas)
-- [x] 3.3 Tulis Bab IV Kesimpulan dan Saran → `docs/BAB4.md` (draf pertama: 5 kesimpulan, 8 saran; diperbarui setelah O.1)
+- [x] 3.2 Tulis draf Bab III (subbab 3.1–3.10) → `docs/BAB3.md` (draf pertama, 12 tabel setelah O.1 dan O.2, 10 gambar; poin konfirmasi penulis di komentar awal berkas)
+- [x] 3.3 Tulis Bab IV Kesimpulan dan Saran → `docs/BAB4.md` (draf pertama: 5 kesimpulan, 8 saran; diperbarui setelah O.1 dan O.2)
 - [x] 3.4 Selaraskan Bab II dengan yang benar-benar dilakukan (loss, GPU, FRC) → daftar revisi `docs/REVISI_BAB2.md`; penerapan ke naskah Word oleh penulis
 
 ### Opsional (proposal menyebutnya "apabila sumber daya dan waktu memungkinkan")
 - [x] O.1 Rezim 3 dan 5 langkah sampling → **3.4.6** (Tabel 3.8; ImageNet-Test dan RealSR-V3; baseline cocok dengan Tabel 1 paper; PSNR/LPIPS tetap membaik, FRC tinggi berbalik)
-- [ ] O.2 Seed training kedua untuk mengukur variasi antar-run
+- [x] O.2 Seed training kedua untuk mengukur variasi antar-run → **3.4.7** (Tabel 3.9; seed 2026, ImageNet-Test dan RealSR-V3; vonis stabil, besar efek FRC-64 TOP25 peka seed)
 
 ---
 

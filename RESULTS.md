@@ -67,6 +67,10 @@ Dari Tabel 1 dapat ditarik kesimpulan berikut:
    5 langkah, PSNR, SSIM, dan LPIPS tetap membaik signifikan (ΔPSNR sampai +1,94 dB),
    tetapi FRC pita tinggi dan FRC-64 TOP25 berbalik lebih buruk daripada baseline
    (bagian [Sampling 3 dan 5 langkah](#sampling-3-dan-5-langkah)).
+10. **Vonis tahan seed, besar efek TOP25 tidak.** Run ulang dengan seed 2026 memberi
+   vonis yang sama untuk PSNR, SSIM, LPIPS, FRC pita tinggi, dan CLIPIQA di kedua set
+   ber-GT. FRC-64 TOP25 `partial` tetap positif, tetapi turun dari +4,2% ke +0,9% pada
+   ImageNet-Test (bagian [Variasi antar-seed](#variasi-antar-seed)).
 
 ---
 
@@ -440,6 +444,77 @@ Klaim perbaikan frekuensi tinggi karena itu terbatas pada sampling 1 langkah.
 
 ---
 
+## Variasi antar-seed
+
+`partial` dan `full` dilatih ulang dengan `--seed 2026` (tag `v2.1m40seed2`). Config
+identik dengan run seed 123456 kecuali `seed` dan `out_dir`; 20 scene validasi sama karena
+dipilih dari nama scene. Evaluasi 1 langkah, color fix wavelet, ImageNet-Test dan
+RealSR-V3. Perintah di [`MODAL.md` §10i](MODAL.md); laporan di `out/stat_<Set>_seed.md`
+(keempat run vs baseline, m = 48) dan `out/stat_<Set>_<mode>_seed2vs1.md` (seed 2 vs
+seed 1 berpasangan, m = 12).
+
+**Checkpoint terbaik** (LPIPS validasi):
+
+| Run | Iterasi terbaik | LPIPS val | PSNR val |
+|---|---:|---:|---:|
+| `partial` seed 1 | 8.500 | 0,2750 | 25,04 |
+| `partial` seed 2 | 10.000 | 0,2760 | 25,02 |
+| `full` seed 1 | 10.000 | 0,2634 | 25,13 |
+| `full` seed 2 | 9.500 | 0,2635 | 25,16 |
+
+**Selisih terhadap baseline** (✓/✗ signifikan lebih baik/buruk, ≈ tidak berbeda nyata,
+q-BH < 0,05):
+
+| Set | Mode | Seed | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC tinggi | FRC-64 TOP25 | CLIPIQA | MUSIQ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ImageNet-Test | partial | 1 | +1,26 dB ✓ | +0,029 ✓ | −4,3% ✓ | −5,4% ✓ | +9,7% ✓ | +4,2% ✓ | −9,3% ✗ | +0,1% ✓ |
+| | | 2 | +1,26 dB ✓ | +0,029 ✓ | −4,2% ✓ | −5,3% ✓ | +7,0% ✓ | +0,9% ✓ | −7,9% ✗ | +0,3% ✓ |
+| | full | 1 | +1,31 dB ✓ | +0,034 ✓ | −5,5% ✓ | −4,5% ✓ | +4,7% ✓ | −1,5% ≈ | −7,0% ✗ | −1,2% ✗ |
+| | | 2 | +1,43 dB ✓ | +0,036 ✓ | −5,6% ✓ | −4,7% ✓ | +6,2% ✓ | −0,1% ✗¹ | −7,7% ✗ | −1,2% ✗ |
+| RealSR-V3 | partial | 1 | +0,49 dB ✓ | +0,019 ✓ | −3,1% ✓ | −1,9% ✓ | +9,7% ✓ | +6,1% ✓ | −5,0% ✗ | +2,1% ✓ |
+| | | 2 | +0,50 dB ✓ | +0,020 ✓ | −3,0% ✓ | −1,8% ✓ | +8,8% ✓ | +4,9% ✓ | −3,7% ✗ | +1,9% ✓ |
+| | full | 1 | +0,22 dB ✓ | +0,018 ✓ | −3,5% ✓ | −0,2% ≈ | +5,5% ✓ | −1,1% ≈ | −3,7% ✗ | +1,3% ✓ |
+| | | 2 | +0,29 dB ✓ | +0,020 ✓ | −3,7% ✓ | −0,4% ≈ | +7,5% ✓ | +0,0% ✓¹ | −3,8% ✗ | +1,1% ≈ |
+
+¹ dz 0,00. Vonis berasal dari pergeseran median yang ditangkap Wilcoxon, bukan efek
+berarti.
+
+**Selisih seed 2 − seed 1 sebagai porsi efek FGA seed 1** (|Δ antar-seed| / |Δ seed 1
+terhadap baseline|):
+
+| Set | Mode | PSNR | SSIM | LPIPS-VGG | LPIPS-ALEX | FRC tinggi | FRC-64 TOP25 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| ImageNet-Test | partial | 1% | 0% | 2% | 1% | 27% | 79% |
+| | full | 9% | 8% | 1% | 5% | 31% | —² |
+| RealSR-V3 | partial | 2% | 2% | 1% | 5% | 9% | 20% |
+| | full | 31% | 14% | 4% | —² | 35% | —² |
+
+² Efek seed 1 tidak berbeda nyata dari nol, rasio tidak bermakna.
+
+**Temuan:**
+
+1. **Vonis terhadap baseline stabil.** PSNR, SSIM, LPIPS-VGG, dan FRC pita tinggi ✓
+   serta CLIPIQA ✗ pada keempat run di kedua set. Di luar TOP25, vonis hanya berubah pada
+   MUSIQ `full` RealSR-V3 (✓ → ≈).
+2. **Fidelitas piksel dan LPIPS paling stabil**: selisih antar-seed ≤ 9% dari efek pada
+   ImageNet-Test. Pengecualian: PSNR `full` RealSR-V3 (+0,22 → +0,29 dB, 31%).
+3. **FRC pita tinggi stabil arahnya, besarnya berupa kisaran** (selisih 9–35% dari efek),
+   misalnya `partial` ImageNet-Test +7,0 sampai +9,7%.
+4. **FRC-64 TOP25 paling peka seed.** `partial` tetap positif tetapi turun (ImageNet-Test
+   +4,2% → +0,9%, dz 0,18 → 0,04; RealSR-V3 +6,1% → +4,9%). `full` sekitar nol di kedua
+   seed.
+5. **Urutan `partial` vs `full` sebagian besar stabil.** `partial` unggul di FRC tinggi,
+   TOP25, LPIPS-ALEX, MUSIQ; `full` unggul di LPIPS-VGG, FRC-AUC, pita rendah dan
+   menengah, pada kedua set dan kedua seed. FRC-64 AUC (kedua set), SSIM dan CLIPIQA
+   (RealSR-V3) bertukar urutan.
+6. **Kurva validasi:** LPIPS validasi `full` seed 2 sudah mendatar (0,2635 di iterasi
+   9.500 dan 10.000), jadi dugaan "`full` masih bisa membaik dengan training lebih lama"
+   hanya didukung seed 1.
+
+RealSet80 seed 2 tidak dievaluasi (run inferensi gagal sebelum kredit habis; opsional).
+
+---
+
 ## Overhead komputasi
 
 Diukur pada NVIDIA L40S, 1 langkah, color fix wavelet, 3 pemanasan dan 20 ulangan
@@ -544,9 +619,11 @@ RealSR-V3 lebih rendah daripada yang dilaporkan paper InvSR (PSNR −1,89 dB), d
 penyebabnya belum ditemukan. Perbandingan FGA terhadap baseline tidak terpengaruh,
 tetapi angka absolut RealSR-V3 tidak dapat dibandingkan langsung dengan paper.
 
-**Satu seed training.** Setiap mode hanya dilatih sekali, sehingga variasi
-antar-seed belum diukur. Uji statistik di atas mencakup variasi antarcitra,
-tetapi tidak mencakup variasi antarrun training.
+**Dua seed training.** Variasi antarrun hanya diukur dengan dua seed (bagian
+[Variasi antar-seed](#variasi-antar-seed)): cukup untuk menunjukkan arah yang stabil,
+belum cukup untuk menaksir sebaran efek. Seed kedua hanya dievaluasi pada 1 langkah di
+ImageNet-Test dan RealSR-V3; RealSet80, multi-langkah, ablasi LPIPS, dan sweep `gain`
+memakai seed 123456 saja.
 
 **Korelasi antarmetrik.** PSNR dan SSIM saling berkorelasi, begitu pula FRC-AUC
 dengan pita-pitanya, sehingga koreksi ganda di sini bersifat konservatif.

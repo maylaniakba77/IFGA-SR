@@ -392,7 +392,7 @@ The CLI wins over the YAML, so one config serves baseline and both variants.
 | VAE round-trip, DIV2K | all | done — `out/roundtrip_DIV2K/` |
 | Overhead (GFLOPs, latency, peak VRAM) | all | done — L40S (`out/overhead_v2.1m40/overhead.md`) |
 | Sampling steps 3 / 5 (H2) | `none`, `partial`, `full` | done — ImageNet-Test and RealSR-V3, 1-step checkpoints reused; HF gain does not carry over (`out/stat_<Set>_s3.md`, `_s5.md`; `RESULTS.md` §Sampling 3 dan 5 langkah) |
-| Second training seed | `partial`, `full` | **not yet run** (PLAN O.2) |
+| Second training seed | `partial`, `full` | done — `--seed 2026`, tag `v2.1m40seed2`, 1-step ImageNet-Test and RealSR-V3; verdicts stable, FRC-64 TOP25 magnitude seed-sensitive (`out/stat_<Set>_seed.md`, `_<mode>_seed2vs1.md`; `RESULTS.md` §Variasi antar-seed) |
 
 Evaluation sets: ImageNet-Test (3,000), RealSR-V3 (100), RealSet80 (80). Use
 `--color_fix wavelet` on ImageNet-Test and RealSR-V3, none on RealSet80 (InvSR protocol).
